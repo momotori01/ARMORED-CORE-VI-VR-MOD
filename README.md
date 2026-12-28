@@ -113,8 +113,6 @@ Press both thumbsticks together for **Core Expansion**. Push the right thumbstic
 
 This is an unofficial fan-made mod. You need your own copy of the game. No original game files are included.
 
-The cockpit pictures are part of the in-game controls guide. Please do not redistribute them separately or use them for AI training.
-
 ---
 
 I made this mod for myself and my friends. I used AI to make it, and I can't read code myself.
