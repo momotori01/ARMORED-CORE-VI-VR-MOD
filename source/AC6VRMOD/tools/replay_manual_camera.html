@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>AC TEST | カメラ再生</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151c;color:#e8eef7;font:15px system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1080px;margin:3vh auto;padding:0 20px}h1{font-size:25px;margin:10px 0}h1 small{color:#6bdbca;font:600 15px monospace}
+section{padding:16px;margin-top:14px;background:#18222d;border:1px solid #293847;border-radius:10px}
+p{color:#b0c1d3;line-height:1.6;margin:7px 0}button,select{background:#233344;border:1px solid #415166;color:inherit;padding:8px 12px;border-radius:6px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#64d8ca}#play{background:#79dccf;color:#102029;font-weight:700;min-width:90px}
+#readout{display:flex;align-items:center;gap:20px;flex-wrap:wrap}#values{flex:1;min-width:230px;display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:15px}
+#values b{font:23px monospace}#values div{color:#a6b6c8;margin-bottom:4px}#compass{width:154px;height:154px}#clock{font:24px monospace;color:#7ce5d2}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#status{color:#ffc280}#seek{width:100%;accent-color:#75dece;cursor:pointer}
+#graph{display:block;width:100%;height:315px;cursor:crosshair}#hint{font-size:13px}#meta{font:13px monospace;line-height:1.7;overflow-wrap:anywhere}
+</style>
+<main>
+<h1><small>AC TEST</small>　カメラ再生</h1>
+<p id="summary">解析ツールの --html で出力したファイルを開いてください。</p>
+<section>
+<div class="bar"><span id="clock"></span><span id="status"></span></div>
+<div id="readout"><canvas id="compass" width="308" height="308"></canvas><div id="values"></div></div>
+<p id="meta"></p>
+<div class="bar"><button id="play">再生</button><button id="back">前の記録</button><button id="next">次の記録</button>
+<select id="rate" aria-label="再生速度"><option value=".1">0.1倍</option><option value=".5">0.5倍</option><option value="1" selected>1倍</option><option value="2">2倍</option><option value="5">5倍</option></select>
+<select id="marks" aria-label="移動先"><option value="">記録へ移動</option></select></div>
+<input id="seek" type="range" min="0" step="1" value="0" aria-label="再生位置">
+<canvas id="graph" aria-label="カメラY座標、上下角、垂直画角の推移"></canvas>
+<p id="hint">点は記録値、橙の帯は欠測または長い時間間隔です。点をつなぐ補間は行いません。同じミリ秒の複数記録は前後のボタンで確認できます。</p>
+</section>
+<p>方位はカメラの前方を +Z 基準、+X 方向を正として表示します。上下角は上向きが正です。カメラの座標だけでは、機体の方位、接地、操作やロックの状態は特定できません。</p>
+</main>
+<script>
+const capture=/*CAMERA_DATA*/null;
+if(capture){
+const [s,rows]=capture, $=k=>document.getElementById(k);
+const end=Math.max(1,s.endExclusiveMs-s.startMs-1), graph=$('graph'), seek=$('seek');
+const fmt=(n,d=2)=>n==null?'—':n.toFixed(d);
+const seconds=v=>fmt(v/1000,3)+' s';
+$('summary').textContent=(s.scope==='combat'?'戦闘区間':'全記録')+'　有効 '+s.valid+' 件　無効 '+s.invalid+' 件　途中の欠測 '+s.missing+' フレーム　連続区間 '+s.segments+' 件';
+seek.max=end;
+const channels=[['y','カメラ Y','#73dacb',s.y],['pitch','上下角 °','#91b8fa',s.pitchDegrees],['fov','垂直 FOV °','#f5c584',s.verticalFovDegrees]];
+for(const [key,label,color,range] of channels)if(range)for(let i=0;i<2;i++){
+ const p=range[i];$('marks').add(new Option(label+(i?' 最大':' 最小')+'　'+seconds(p.ms),p.frame));
+}
+for(const h of s.heightRanges)$('marks').add(new Option('Y ≥ '+s.heightLevel+'　'+seconds(h.start)+' ～ '+seconds(h.end)+'　最高 '+fmt(h.peakY),h.first));
+for(const gap of s.gaps)$('marks').add(new Option('中断前　'+seconds(gap.start),gap.after));
+let playing=false, pos=0, index=0, previous=0;
+const buffer=document.createElement('canvas');
+const x=t=>110+(buffer.width-126)*t/end;
+function plot(){
+ buffer.width=graph.width=Math.max(330,graph.clientWidth);buffer.height=graph.height=315;
+ const g=buffer.getContext('2d');g.font='12px system-ui';
+ for(const gap of s.gaps){g.fillStyle='#573e32';g.fillRect(x(gap.start),0,Math.max(1,x(gap.end)-x(gap.start)),284);}
+ for(let i=0;i<=6;i++){const t=end*i/6;g.fillStyle='#8f9fb2';g.fillText(fmt(t/1000,0)+'s',x(t)-12,307);g.fillStyle='#374552';g.fillRect(x(t),0,1,284);}
+ channels.forEach(([k,label,color,range],i)=>{
+  if(!range)return;
+  const lo=range[0].value,hi=range[1].value,top=i*95+10;
+  g.fillStyle=color;g.fillText(label,1,top+35);g.fillStyle='#acbbcd';
+  g.fillText(fmt(hi),54,top+5);g.fillText(fmt(lo),54,top+73);
+  g.fillStyle=color;
+  for(const r of rows)if(r.pose)g.fillRect(x(r.t),top+(hi===lo?36:72*(hi-r[k])/(hi-lo)),1.5,1.8);
+ });
+}
+function compass(row){
+ const g=$('compass').getContext('2d');g.clearRect(0,0,308,308);g.save();g.translate(154,154);
+ g.strokeStyle='#476277';g.lineWidth=2;g.beginPath();g.arc(0,0,110,0,Math.PI*2);g.stroke();
+ g.fillStyle='#acc0d1';g.font='22px monospace';g.textAlign='center';g.fillText('+Z',0,-121);g.fillText('+X',134,8);
+ if(row?.yaw!=null){g.rotate(row.yaw*Math.PI/180);g.fillStyle='#75dece';g.beginPath();g.moveTo(0,-100);g.lineTo(-14,15);g.lineTo(0,0);g.lineTo(14,15);g.fill();}
+ g.restore();
+}
+function show(t,explicit){
+ pos=Math.max(0,Math.min(end,t));seek.value=Math.floor(pos);
+ let lo=0,hi=rows.length;
+ while(lo<hi){let mid=(lo+hi)>>1;if(rows[mid].t<=pos)lo=mid+1;else hi=mid;}
+ index=explicit??(lo-1);
+ const sample=rows[index],next=rows[index+1];
+ const blank=!sample || (Math.floor(pos)>sample.t && (!next || next.boundary));
+ const r=blank?null:sample,p=r?.pose;
+ $('status').textContent=blank?'中断区間　補間なし':!p?'無効な記録':r.boundary==='step'?'変化量のしきい値超過':r.boundary?'区間開始':'';
+ $('clock').textContent=seconds(pos);
+ $('meta').textContent=r?'frame '+r.frame+'　core '+r.coreFrame+'　ms '+r.ms+'　QPC '+r.qpc+'　画像番号 '+(r.image??'—')+'　区間 '+(r.segment??'—'):'測定値なし';
+ $('values').replaceChildren();
+ for(const [label,value] of [['X',p?.[0]],['Y',p?.[1]],['Z',p?.[2]],['方位 °',r?.yaw],['上下角 °',r?.pitch],['垂直 FOV °',r?.fov],['前回比 ΔY',r?.dy],['回転量 °',r?.turn]]){
+   const cell=document.createElement('span'),title=document.createElement('div'),b=document.createElement('b');
+   title.textContent=label;b.textContent=fmt(value,3);cell.append(title,b);$('values').append(cell);
+ }
+ compass(r);
+ const g=graph.getContext('2d');g.clearRect(0,0,graph.width,graph.height);g.drawImage(buffer,0,0);g.fillStyle='#ffffff';g.fillRect(x(pos),0,1,284);
+}
+let animation;
+function pause(){playing=false;cancelAnimationFrame(animation);$('play').textContent='再生';}
+function advance(now){
+ if(!playing)return;
+ show(pos+Math.max(0,now-previous)*Number($('rate').value));previous=now;
+ if(pos>=end)pause();else animation=requestAnimationFrame(advance);
+}
+$('play').onclick=()=>{
+ if(playing)return pause();if(pos>=end)show(0);
+ playing=true;$('play').textContent='停止';previous=performance.now();animation=requestAnimationFrame(advance);
+};
+function step(i){pause();i=Math.max(0,Math.min(rows.length-1,i));show(rows[i].t,i);}
+$('back').onclick=()=>step(index-(rows[index]?.t===pos?1:0));
+$('next').onclick=()=>step(index+1);
+$('marks').onchange=e=>{if(e.target.value!=='')step(rows.findIndex(r=>r.frame===Number(e.target.value)));e.target.value='';};
+seek.oninput=()=>{pause();show(Number(seek.value));};
+graph.onclick=e=>{pause();show(Math.round((e.offsetX-110)*end/(buffer.width-126)));};
+window.onresize=()=>{plot();show(pos,index);};plot();show(0);
+}
+</script></html>

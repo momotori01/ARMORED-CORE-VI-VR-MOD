@@ -1,0 +1,52 @@
+THE MODELS IN THIS PACKAGE
+==========================
+日本語の説明は下にある。
+
+Nine files in offline\addons are models that others made, in a form that only this mod reads. They are here so that you see the cockpit.
+All of them are from CGTrader, each under its "Royalty Free License (no AI)":
+
+  cockpit.ac6mesh, cockpit.ac6near, cockpit.ac6surf, cockpit-fine.ac6surf
+      the cockpit: "Sci Fi Fighter Cockpit 7" by VattalusAssets
+      https://www.cgtrader.com/3d-models/space/spaceship/sci-fi-fighter-cockpit-7
+  stick.ac6mesh
+      the control sticks: "Aircraft control joystick"
+      https://www.cgtrader.com/3d-models/aircraft/military-aircraft/aircraft-control-joystick
+  glove.ac6mesh
+      the gloves: "Gloves Qa"
+      https://www.cgtrader.com/free-3d-models/character/clothing/gloves-qa
+  pilot.ac6mesh, pilot.ac6cloth, pilot-fine.ac6cloth
+      the pilot: "Teci Model based of some concept art"
+      https://www.cgtrader.com/free-3d-models/military/military-character/teci-model-based-of-some-concept-art
+
+- These files are NOT under the GPL-3.0. The licence of AC6VRMOD is for the program and its source, not for them.
+- Use them only as a part of this mod. Do not take them out, use them in anything else, sell them or pass them on by themselves.
+- Do not use them to train AI, and do not give them to an AI to make something from them. The same goes for the pictures in
+  offline\guide, which show them.
+- The original models and their pictures are not in this package. source.zip has neither those nor these.
+- The mod also runs without these files. You then see only the world outside.
+
+
+この配布物に入っているモデル
+============================
+
+offline\addons の 9 つのファイルは、ほかの人が作ったモデルを、この MOD だけが読む形に変えた物である。コクピットを表示するために
+入れてある。どれも CGTrader の物で、使用許諾は「Royalty Free License (no AI)」。
+
+  cockpit.ac6mesh、cockpit.ac6near、cockpit.ac6surf、cockpit-fine.ac6surf
+      コクピット："Sci Fi Fighter Cockpit 7"（VattalusAssets）
+      https://www.cgtrader.com/3d-models/space/spaceship/sci-fi-fighter-cockpit-7
+  stick.ac6mesh
+      操縦桿："Aircraft control joystick"
+      https://www.cgtrader.com/3d-models/aircraft/military-aircraft/aircraft-control-joystick
+  glove.ac6mesh
+      手袋："Gloves Qa"
+      https://www.cgtrader.com/free-3d-models/character/clothing/gloves-qa
+  pilot.ac6mesh、pilot.ac6cloth、pilot-fine.ac6cloth
+      パイロット："Teci Model based of some concept art"
+      https://www.cgtrader.com/free-3d-models/military/military-character/teci-model-based-of-some-concept-art
+
+- これらは GPL-3.0 ではない。AC6VRMOD の使用許諾（GPL-3.0）は、プログラムとソースの物で、これらには及ばない。
+- この MOD の一部としてだけ使う。取り出す、ほかの物に使う、売る、これだけを人に渡す、のどれもしない。
+- AI の学習に使わない。AI に渡して何かを作らせない。これらを写した offline\guide の絵も同じ。
+- 元のモデルと絵は、この配布物に入っていない。source.zip には、元の物も、この 9 つも入っていない。
+- これらのファイルが無くても、MOD は動く。その時は、外の景色だけが見える。

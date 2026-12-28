@@ -6,11 +6,13 @@ Pilot your AC from inside the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on
 
 > **Co-op is still in testing and may have bugs.**
 
-[Download](#download) · [Features](#features) · [Installation](#installation) · [Controls](#controls) · [Requirements](#requirements)
+[Download](#download) · [Features](#features) · [Installation](#installation) · [Controls](#controls) · [Requirements](#requirements) · [Source code](source/)
 
 ## Download
 
 **[Download AC6VR.exe · 0.9.03](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/download/AC6VR-0.9.03/AC6VR.exe)** · [Release notes and SHA-256](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/tag/AC6VR-0.9.03)
+
+**[Browse the 0.9.03 source code](source/)** before running the download. You can inspect the [installer](source/AC6VRMOD/tools/Setup.cs), [launcher](source/AC6VRMOD/tools/Launcher.cs) and [update and bug report code](source/AC6VRMOD/tools/Support.cs), or [check the file’s SHA-256](source/#check-your-download).
 
 You only need `AC6VR.exe`. Use **Check for updates** in the launcher for future releases.
 

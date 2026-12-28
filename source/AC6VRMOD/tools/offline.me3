@@ -1,0 +1,12 @@
+profileVersion = "v1"
+savefile = "AC60000.ac6vr"
+start_online = false
+
+[[supports]]
+game = "armoredcore6"
+
+[[natives]]
+path = 'AC6VRBoot.dll'
+
+[[natives]]
+path = 'ReShade64.dll'
