@@ -1,6 +1,8 @@
 # ARMORED CORE VI VR MOD
 
-Pilot your AC from the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on Steam. Flip the switches, press **IGNITION** and take hold of both control sticks. Fly solo or sortie with up to three Steam friends.
+Grab both control sticks and pilot your AC in **ARMORED CORE VI FIRES OF RUBICON** on Steam. Play in VR or fly from the same cockpit in desktop mode.
+
+> **Co-op is still in testing and may have bugs.**
 
 [Download](#download) · [Features](#features) · [Installation](#installation) · [Controls](#controls) · [Requirements](#requirements)
 
@@ -13,9 +15,11 @@ Pilot your AC from the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on Steam.
 - **VR cockpit** with stereo rendering and head tracking. Look around while you steer with one hand and aim with the other.
 - **Motion controls.** Reach for a repair kit, turn the radio volume down with your fingertip or purge an empty weapon. You can also play with a gamepad.
 - **Manual start-up.** Some missions begin in a dark cockpit. Bring it to life by hand, or turn off **Manual start-up** to get straight into the fight.
-- **4-player co-op is still in testing and may have bugs.** Open **COOP** in the garage and fly with Steam friends on the same mod version. Talk over the radio, check your allies' AP and help a downed pilot restart their AC.
+- **4-player co-op.** Open **COOP** in the garage and sortie with up to three Steam friends on the same mod version. Switch on **ALLY TAG** to see their names and AP.
+- **Radio voice chat.** Take a hit and your voice breaks up over the radio. When a friend gets shot down, listen for their last scream before static drowns it out and the radio goes silent.
+- **Emergency camera and rescue.** When your AC goes down, the cockpit goes dark. A grainy **EMERGENCY CAMERA** feed flickers to life on backup power. Have a friend stay close to your AC for five seconds, then press **IGNITION** to get back in the fight.
 - **Camera options.** Switch between the cockpit and the original camera. Keep the horizon level with **Pitch Lock**, or let the view tilt with your AC. You can stay in the pilot's seat during supported cutscenes.
-- **Desktop mode.** Play from the cockpit on a monitor without a headset.
+- **Desktop mode.** Pilot your AC from the cockpit on a monitor with a gamepad or keyboard. No headset required.
 - **Optional HD textures.** Generate higher-resolution AC textures from your own game files. The full set needs about 14 GB of free space.
 
 ## Installation
@@ -85,7 +89,7 @@ Press both thumbsticks together for **Core Expansion**. Push the right thumbstic
 | Control | What it does |
 | --- | --- |
 | BATT A · BATT B · MAIN BUS | Switch on both backup batteries and the main circuit. |
-| IGNITION | Start your AC when the button flashes. If you go down in co-op, have an ally stay close until the lamps turn green, then press it again. |
+| IGNITION | Start your AC when the button flashes. If you go down in co-op, have an ally stay nearby until the reboot gauge reaches 100%. Press IGNITION to restart. |
 | ACCESS · REPAIR KIT · AUTO SCAN | Interact with a terminal or door, use one repair kit or toggle repeated scans. |
 | LEVER DETACH · ALLY TAG | Detach the control sticks or show your allies' names and AP above their ACs. |
 | INV · TRN | Invert pitch or switch between tilting and twisting the stick to turn. |
