@@ -10,11 +10,11 @@ Pilot your AC from inside the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on
 
 ## Download
 
-**[Download AC6VR.exe · 0.9.02](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/download/AC6VR-0.9.02/AC6VR.exe)** · [Release notes and SHA-256](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/tag/AC6VR-0.9.02)
+**[Download AC6VR.exe · 0.9.03](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/download/AC6VR-0.9.03/AC6VR.exe)** · [Release notes and SHA-256](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/tag/AC6VR-0.9.03)
 
 You only need `AC6VR.exe`. Use **Check for updates** in the launcher for future releases.
 
-**Updating from the garage** — When an update is available, select **MOD UPDATE** below **OPERATION**. Choose **Y** to download or **N** to go back. Once the download is ready, quit the game normally. The mod installs the update and restarts the game. Leave your co-op lobby before updating.
+**Updating from the garage** — When an update is available, select **MOD UPDATE** below **OPERATION**. Choose **Yes** to download or **No** to go back. In 0.9.01 and 0.9.02 these buttons are labeled **Y** and **N**. Once the download is ready, quit the game normally. The mod installs the update and restarts the game. Leave your co-op lobby before updating.
 
 ## Features
 
