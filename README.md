@@ -13,7 +13,7 @@ Pilot your AC from the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on Steam.
 - **VR cockpit** with stereo rendering and head tracking. Look around while you steer with one hand and aim with the other.
 - **Motion controls.** Reach for a repair kit, turn the radio volume down with your fingertip or purge an empty weapon. You can also play with a gamepad.
 - **Manual start-up.** Some missions begin in a dark cockpit. Bring it to life by hand, or turn off **Manual start-up** to get straight into the fight.
-- **4-player co-op** (experimental). Open **COOP** in the garage and fly with Steam friends on the same mod version. Talk over the radio, check your allies' AP and help a downed pilot restart their AC.
+- **4-player co-op is still in testing and may have bugs.** Open **COOP** in the garage and fly with Steam friends on the same mod version. Talk over the radio, check your allies' AP and help a downed pilot restart their AC.
 - **Camera options.** Switch between the cockpit and the original camera. Keep the horizon level with **Pitch Lock**, or let the view tilt with your AC. You can stay in the pilot's seat during supported cutscenes.
 - **Desktop mode.** Play from the cockpit on a monitor without a headset.
 - **Optional HD textures.** Generate higher-resolution AC textures from your own game files. The full set needs about 14 GB of free space.
@@ -36,7 +36,7 @@ These steps apply once the first build is available.
 
 These are the pictures from **VR CONTROLS** in the pause menu. You can also open **Controls** in `AC6VR.exe`.
 
-**Starting a cold AC**
+**Starting your AC**
 
 1. Press the five switches on the [left console](#left-console) and the three on the [right console](#right-console) in any order.
 2. When all eight lamps are green, press the flashing **IGNITION** button below the right monitor.
@@ -111,5 +111,14 @@ Press both thumbsticks together for **Core Expansion**. Push the right thumbstic
 
 ## Notes
 
-- The four cockpit pictures are part of the in-game controls guide. Please do not redistribute them separately or use them for AI training.
-- Co-op is experimental. All players need the same mod version.
+This is an unofficial fan-made mod. You need your own copy of the game. No original game files are included.
+
+The cockpit pictures are part of the in-game controls guide. Please do not redistribute them separately or use them for AI training.
+
+---
+
+I made this mod for myself and my friends. I used AI to make it, and I can't read code myself.
+
+I'm sharing it as is. I can't promise support or long-term updates.
+
+If you fix a bug, feel free to share your version under the applicable licenses. I'd love to try it.
