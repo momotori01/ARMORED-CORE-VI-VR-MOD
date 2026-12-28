@@ -4,6 +4,8 @@ Use your **VR motion controllers** to work the cockpit switches, press **IGNITIO
 
 Pilot your AC from inside the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on Steam. You can also play in desktop mode without a headset.
 
+I chose this camera position because I loved how the cockpit view in *AC3SL* put you right inside your AC’s core.
+
 > **Co-op is still in testing and may have bugs.**
 
 [Download](#download) · [Features](#features) · [Installation](#installation) · [Controls](#controls) · [Requirements](#requirements) · [Source code](source/)
