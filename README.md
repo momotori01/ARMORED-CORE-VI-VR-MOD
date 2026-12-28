@@ -1,67 +1,115 @@
 # ARMORED CORE VI VR MOD
 
-[日本語](#日本語) · [Requirements](#requirements) · [Installation](#installation)
+Pilot your AC from the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on Steam. Flip the switches, press **IGNITION** and take hold of both control sticks. Fly solo or sortie with up to three Steam friends.
 
-Pilot your AC from the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on Steam. When a mission starts in a dark cockpit, flip the eight switches, press **IGNITION** when it flashes, and take the controls.
+[Download](#download) · [Features](#features) · [Installation](#installation) · [Controls](#controls) · [Requirements](#requirements)
 
 ## Download
 
-**In testing.** There is no public download yet.
+**In testing. No public build is available yet.**
 
 ## Features
 
-- **Cockpit VR.** Look around in stereo with head tracking. Grab both control sticks, steer with your left hand and aim with your right. Reach over to scan, use a repair kit or purge a weapon.
-- **Cockpit controls.** Set the radio volume with a fingertip, switch your mic on or off and check your allies’ AP. To jump straight into a mission, turn off **Manual start-up**.
-- **Co-op for up to four players** (experimental). Fly with Steam friends running the same mod version. If an ally goes down, stay close for five seconds so they can press **IGNITION** and rejoin the fight.
-- **Camera options.** Switch between the cockpit and the game's original camera. Keep the horizon level with Pitch Lock, or let the view tilt with your AC. You can also stay in the pilot's seat during supported cutscenes.
-- **Desktop mode.** Fly from the cockpit on a monitor with a gamepad or keyboard, even without a VR headset.
+- **VR cockpit** with stereo rendering and head tracking. Look around while you steer with one hand and aim with the other.
+- **Motion controls.** Reach for a repair kit, turn the radio volume down with your fingertip or purge an empty weapon. You can also play with a gamepad.
+- **Manual start-up.** Some missions begin in a dark cockpit. Bring it to life by hand, or turn off **Manual start-up** to get straight into the fight.
+- **4-player co-op** (experimental). Open **COOP** in the garage and fly with Steam friends on the same mod version. Talk over the radio, check your allies' AP and help a downed pilot restart their AC.
+- **Camera options.** Switch between the cockpit and the original camera. Keep the horizon level with **Pitch Lock**, or let the view tilt with your AC. You can stay in the pilot's seat during supported cutscenes.
+- **Desktop mode.** Play from the cockpit on a monitor without a headset.
 - **Optional HD textures.** Generate higher-resolution AC textures from your own game files. The full set needs about 14 GB of free space.
-
-> **Online play and saves**  
-> The mod uses a separate save. With **MOD on**, multiplayer is limited to the mod's own co-op mode. To use the game's official online services, select **MOD off** in `AC6VR.exe` before launching the game.
-
-## Requirements
-
-- Steam edition of ARMORED CORE VI, game version **1.09** (regulation **1.09.1**), on 64-bit Windows 10 or 11.
-- For VR, an OpenXR headset and SteamVR. Use motion controllers to operate the cockpit by hand, or play with a gamepad.
 
 ## Installation
 
-After the public release, follow these steps.
+These steps apply once the first build is available.
 
 1. Start the game once from Steam, reach the title screen and quit.
-2. In Steam, choose **Manage → Browse local files**. Place `AC6VR.exe` **next to** the `Game` folder.
-3. Open `AC6VR.exe`, choose **VR** or **Desktop**, and select **Cockpit**. For VR, start SteamVR before launching the game.
-4. Launch the game. To recenter in VR, face forward and hold the right thumbstick to the right for **3 seconds**, or press **F1**.
+2. In Steam, open **Manage → Browse local files**. Put `AC6VR.exe` **next to** the `Game` folder.
+3. Open `AC6VR.exe`. Choose **VR** or **Desktop** under **Shown on**, then **Cockpit** under **View**.
+4. For VR, start SteamVR and put on your headset. Launch the game from `AC6VR.exe` or Steam.
 
----
+> **Online play and saves**  
+> The mod uses a separate save. With **MOD on**, Steam launches the mod and multiplayer is limited to the mod's own co-op. For official online play, select **MOD off** in `AC6VR.exe` before starting the game.
 
-## 日本語
+## Controls
 
-Steam版『**ARMORED CORE VI FIRES OF RUBICON**』をコクピットから操縦できるVR MODです。暗い操縦席から始まるミッションでは、8つのスイッチを入れ、点滅した **IGNITION** を押して機体を起動します。
+[Control sticks](#control-sticks) · [Left console](#left-console) · [Right console](#right-console) · [Seat and recentering](#seat-and-recentering)
 
-**現在テスト中です。配布ファイルはまだ公開していません。**
+These are the pictures from **VR CONTROLS** in the pause menu. You can also open **Controls** in `AC6VR.exe`.
 
-### 主な機能
+**Starting a cold AC**
 
-- **コクピットでの操縦**　立体視で周囲を見回し、左の操縦桿で移動、右の操縦桿で照準を操作します。操作盤に手を伸ばしてスキャンやリペア、武器のパージもできます。
-- **操作盤**　指先で無線の音量を調整したり、マイクや僚機のAP表示を切り替えたりできます。すぐに出撃したいときは、設定の「出撃ごとの起動操作」で起動シークエンスを省略できます。
-- **最大4人の協力プレイ（テスト中）**　同じバージョンのMODを入れたSteamフレンドと出撃できます。撃墜された僚機の近くに5秒間とどまると、僚機のパイロットが **IGNITION** を押して戦線に復帰できます。
-- **視点の切り替え**　コクピットと通常視点を選べます。ピッチロックを入れると、機体が傾いても視界は水平に保たれます。一部のカットシーンも操縦席から見られます。
-- **デスクトップモード**　VRヘッドセットがなくても、モニターにコクピットを表示してゲームパッドやキーボードで遊べます。
-- **高解像度テクスチャ**　手元のゲームデータからACの高解像度テクスチャを生成できます。すべて生成する場合は約14 GBの空き容量が必要です。
+1. Press the five switches on the [left console](#left-console) and the three on the [right console](#right-console) in any order.
+2. When all eight lamps are green, press the flashing **IGNITION** button below the right monitor.
+3. Grip both sticks with your wrists in a comfortable position. This sets the neutral angle for each hand.
 
-> **オンラインプレイとセーブ**  
-> MOD専用のセーブを使います。「MOD オン」での通信プレイは、このMOD独自の協力プレイに限られます。公式オンラインで遊ぶときは、起動前に `AC6VR.exe` で「MOD オフ」を選んでください。
+With a gamepad, press **A** once to let the pilot work the switches. On a keyboard, press **Z**.
 
-### 動作環境
+### Control sticks
 
-- Steam版 ARMORED CORE VI **1.09**（レギュレーション **1.09.1**）、Windows 10 / 11（64ビット）
-- VRで遊ぶ場合はOpenXR対応ヘッドセットとSteamVR。操縦席を手で操作するにはVRコントローラーを使います。ゲームパッドでも遊べます。
+![Left and right cockpit sticks with thumbsticks, face buttons and triggers](docs/controls/GUIDE_STICKS.jpg)
 
-### 配布開始後の導入手順
+Tilt your wrists to fly. Release a stick to reach for the console. These are the default controls with both sticks mounted.
 
-1. Steamからゲームを一度起動し、タイトル画面まで進んで終了します。
-2. Steamの「管理 → ローカルファイルを閲覧」を開き、`Game` フォルダの**隣**に `AC6VR.exe` を置きます。
-3. `AC6VR.exe` を開き、表示先を「VR」か「デスクトップ」、画面を「コクピット」にします。VRの場合は先にSteamVRを起動します。
-4. ゲームを起動します。VRの位置合わせは、正面を向いて右スティックを右に**3秒間**倒すか、**F1** を押します。
+| Input | Left hand | Right hand |
+| --- | --- | --- |
+| Tilt the stick | Move | Turn and aim |
+| Trigger | Left arm weapon | Right arm weapon |
+| Upper button | Left shoulder weapon | Right shoulder weapon |
+| Lower button | Quick boost | Jump / ascend |
+| Thumbstick up | Scan | Boost |
+| Thumbstick down | Repair kit | Access |
+| Click the thumbstick | Assault boost | Target assist |
+
+Press both thumbsticks together for **Core Expansion**. Push the right thumbstick left to level your aim.
+
+**Prefer thumbsticks?** Press **LEVER DETACH** on the right console and grip each stick to lift it off its mount. Use the left thumbstick to move and the right to aim. Triggers fire arm weapons and grips fire shoulder weapons. Press **LEVER DETACH** again and bring each stick back to its mount to reattach it.
+
+### Left console
+
+![Left console with five start switches, radio controls and weapon purge switches](docs/controls/GUIDE_LEFT.jpg)
+
+| Control | What it does |
+| --- | --- |
+| GEN · ACS · FCS · ACT · MON | Switch on the generator, attitude control, fire control, joint drives and monitors. |
+| COM | Toggle your microphone. Switch it off before taking off your headset if you want to stop transmitting. |
+| VOL · MUTE | Turn VOL clockwise to raise your allies' voices. MUTE silences them without muting your microphone. |
+| MASTER | Adjust the overall volume during a sortie. The middle position restores normal volume. |
+| SYSTEM · REBOOT | SYSTEM opens the pause menu. REBOOT cuts power to your AC while the battle continues. Wait for IGNITION to flash, then press it. |
+| IFF OVERRIDE | Allow target lock on allies. Friendly fire is possible even with this switch off. |
+| WEAPON PURGE | Press once to discard a weapon immediately. The switch stays down until the next sortie. From front to back, the switches control the right shoulder, left shoulder, right arm and left arm. |
+
+### Right console
+
+![Right console with three start switches, IGNITION, utility buttons and camera settings](docs/controls/GUIDE_RIGHT.jpg)
+
+| Control | What it does |
+| --- | --- |
+| BATT A · BATT B · MAIN BUS | Switch on both backup batteries and the main circuit. |
+| IGNITION | Start your AC when the button flashes. If you go down in co-op, have an ally stay close until the lamps turn green, then press it again. |
+| ACCESS · REPAIR KIT · AUTO SCAN | Interact with a terminal or door, use one repair kit or toggle repeated scans. |
+| LEVER DETACH · ALLY TAG | Detach the control sticks or show your allies' names and AP above their ACs. |
+| INV · TRN | Invert pitch or switch between tilting and twisting the stick to turn. |
+| STB · DMP · CQC | Adjust stabilization, cockpit vibration damping and arm movement in melee. |
+| HED · ARM · LEG · RST | Change which parts of your AC you see. RST restores all eight panel settings to their defaults. |
+| PITCH LOCK | Push the lever down to keep your view level, or lift it to tilt with the cockpit. |
+| ARM TRACE | Let your AC's arms follow your hands. Weapons are locked while this is active. |
+
+### Seat and recentering
+
+![Pilot seat with the striped pause ring and the seat position lever](docs/controls/GUIDE_SEAT.jpg)
+
+- **Recenter.** Face forward and hold the right thumbstick to the right for **3 seconds**. The controller vibrates during the hold. Let the stick return to center before repeating. You can also press **F1** or briefly grip and release the striped lever beside the seat.
+- **Seat position.** Grip the seat lever and move your hand down to sit higher, or back to sit farther forward. Release it to keep the new position.
+- **Stick spacing.** Push the round-knobbed lever below the center display forward. Grip either stick and move it sideways to adjust its position. Pull the lever back to finish.
+- **Pause.** Pull up the striped ring beside the seat. Pull it again to resume.
+
+## Requirements
+
+- Steam edition of ARMORED CORE VI, game version **1.09** (regulation **1.09.1**).
+- Windows 10 or 11 (64-bit).
+- For VR, an OpenXR headset and SteamVR. Use motion controllers to operate the cockpit by hand, or play with a gamepad.
+
+## Notes
+
+- The four cockpit pictures are part of the in-game controls guide. Please do not redistribute them separately or use them for AI training.
+- Co-op is experimental. All players need the same mod version.
