@@ -1,8 +1,6 @@
 # ARMORED CORE VI VR MOD
 
-**Bring a war machine to life with your own hands.**
-
-Use your **VR motion controllers** to work the cockpit switches, press **IGNITION**, and wrap both hands around the control sticks. Line up a shot and squeeze the trigger.
+Use your **VR motion controllers** to work the cockpit switches, press **IGNITION**, and wrap both hands around the control sticks.
 
 Pilot your AC from inside the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on Steam. You can also play in desktop mode without a headset.
 
