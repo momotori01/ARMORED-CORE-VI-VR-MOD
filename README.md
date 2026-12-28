@@ -1,6 +1,10 @@
 # ARMORED CORE VI VR MOD
 
-Grab both control sticks and pilot your AC in **ARMORED CORE VI FIRES OF RUBICON** on Steam. Play in VR or fly from the same cockpit in desktop mode.
+**Bring a war machine to life with your own hands.**
+
+Use your **VR motion controllers** to work the cockpit switches, press **IGNITION**, and wrap both hands around the control sticks. Line up a shot and squeeze the trigger.
+
+Pilot your AC from inside the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on Steam. You can also play in desktop mode without a headset.
 
 > **Co-op is still in testing and may have bugs.**
 
@@ -12,9 +16,10 @@ Grab both control sticks and pilot your AC in **ARMORED CORE VI FIRES OF RUBICON
 
 ## Features
 
-- **VR cockpit** with stereo rendering and head tracking. Look around while you steer with one hand and aim with the other.
-- **Motion controls.** Reach for a repair kit, turn the radio volume down with your fingertip or purge an empty weapon. You can also play with a gamepad.
-- **Manual start-up.** Some missions begin in a dark cockpit. Bring it to life by hand, or turn off **Manual start-up** to get straight into the fight.
+- **Dual control sticks.** Use your VR motion controllers to grip a stick in each hand. Tilt the left stick to move and the right to turn and aim. Squeeze the triggers to fire your arm weapons.
+- **Cockpit buttons and switches.** Let go of a stick and reach over to the panel. Tap **COM** with your fingertip to toggle your mic, turn the radio volume dial, or press a **WEAPON PURGE** switch to drop an empty weapon.
+- **Manual start-up.** Some missions begin in a dark cockpit. Switch on all eight systems, then press the flashing **IGNITION** button to bring your AC to life. You can turn off **Manual start-up** to get straight into the fight.
+- **VR cockpit.** Look around freely with stereo vision and head tracking. You can also fly with a gamepad.
 - **4-player co-op.** Open **COOP** in the garage and sortie with up to three Steam friends on the same mod version. Switch on **ALLY TAG** to see their names and AP.
 - **Radio voice chat.** Take a hit and your voice breaks up over the radio. When a friend gets shot down, listen for their last scream before static drowns it out and the radio goes silent.
 - **Emergency camera and rescue.** When your AC goes down, the cockpit goes dark. A grainy **EMERGENCY CAMERA** feed flickers to life on backup power. Have a friend stay close to your AC for five seconds, then press **IGNITION** to get back in the fight.
