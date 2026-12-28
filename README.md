@@ -10,7 +10,11 @@ Pilot your AC from inside the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on
 
 ## Download
 
-**In testing. No public build is available yet.**
+**[Download AC6VR.exe · 0.9.01](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/download/AC6VR-0.9.01/AC6VR.exe)** · [Release notes and SHA-256](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/tag/AC6VR-0.9.01)
+
+You only need `AC6VR.exe`. Use **Check for updates** in the launcher for future releases.
+
+**Updating from the garage** — When an update is available, select **MOD UPDATE** below **OPERATION**. Choose **Y** to download or **N** to go back. Once the download is ready, quit the game normally. The mod installs the update and restarts the game. Leave your co-op lobby before updating.
 
 ## Features
 
@@ -26,8 +30,6 @@ Pilot your AC from inside the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on
 - **Optional HD textures.** Generate higher-resolution AC textures from your own game files. The full set needs about 14 GB of free space.
 
 ## Installation
-
-These steps apply once the first build is available.
 
 1. Start the game once from Steam, reach the title screen and quit.
 2. In Steam, open **Manage → Browse local files**. Put `AC6VR.exe` **next to** the `Game` folder.
@@ -119,6 +121,8 @@ Press both thumbsticks together for **Core Expansion**. Push the right thumbstic
 ## Notes
 
 This is an unofficial fan-made mod. You need your own copy of the game. No original game files are included.
+
+I used [EldenringVR](https://github.com/IlyaMez/EldenringVR) as a reference for VR support. Thanks to Ilya Mezerowsky and to the artists behind the cockpit and pilot assets.
 
 ---
 
