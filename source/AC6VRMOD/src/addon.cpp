@@ -3119,7 +3119,6 @@ void showWindow(const Dx12Frame& f,const Pair* pair,bool stereo){
                                   desktop::pins(whole,aspect,on))) window.again(to);
         return;
     }
-    static mirror::Frame frame;
     const auto choice=mirror::chosen();
     const bool wanted=choice.shown(GetTickCount64());
     if(choice.kind==mirror::Choice::Kind::turns) framecost::variant=wanted;
@@ -3131,35 +3130,18 @@ void showWindow(const Dx12Frame& f,const Pair* pair,bool stereo){
     const framecost::Scope cost{framecost::Gpu::window};
     const auto shown=pair?display->shown(*pair,choice.eye):std::nullopt;
     if(!shown){window.again(to);return;}
-    const auto lenses=display->lenses(*pair);
-    bool fresh=false;
-    const auto& rest=frame.at(*pair,choice.eye,float(f.width)/f.height,lenses.needs[size_t(choice.eye)],lenses.turn[size_t(choice.eye)],&fresh);
-    // It goes with the head's nod so that HUD and instruments stay in it, a boss gauge as long as there is one.
-    static const bool known=desktop::hudKnown(mem::process());
-    static desktop::Lingers lingers;
-    static mirror::Ease gauge;
-    const auto ms=GetTickCount64();
-    const auto part=mirror::follow(rest,*pair,gauge.to(known && lingers.at(desktop::onHud(mem::process()),ms).boss,ms));
-    static uint64_t movedAt{};
-    static unsigned moves{};
-    if(part.usable() && ms-movedAt>=10000 && moves<120){
-        movedAt=ms;
-        ++moves;
-        LOGI("Window mirror: now %.1f up, %.1f down",57.2958*std::atan(part.u),57.2958*std::atan(-part.d));
-    }
-    const bool drawn=part.usable() && window.draw(to,{shown->eye,shown->panel,shown->format},mirror::eyeGrid(*pair,choice.eye,part),
-                                                  mirror::panelGrid(*pair,choice.eye,part,shown->pose,shown->size));
+    const auto& eye=pair->eye[choice.eye];
+    const bool drawn=window.drawEye(to,{shown->eye,shown->panel,shown->format},eye,shown->pose,shown->size);
     static int said=-1;
     static uint64_t saidAt{};
     const auto now=GetTickCount64();
-    if(!fresh && said==int(drawn) || saidAt && now-saidAt<1000) return;
-    static unsigned lines=0;
-    if(lines>=200) return;    // a runtime whose field of view never rests
-    ++lines;
+    if(said==int(drawn) || (saidAt && now-saidAt<1000)) return;
     said=drawn;
     saidAt=now;
-    LOGI("Window mirror: %s eye drawn=%d %.1f left, %.1f right, %.1f up, %.1f down",choice.eye?"right":"left",int(drawn),
-         57.2958*std::atan(-rest.l),57.2958*std::atan(rest.r),57.2958*std::atan(rest.u),57.2958*std::atan(-rest.d));
+    const auto box=mirror::fit(LONG(f.width),LONG(f.height),mirror::eyeAspect(eye));
+    LOGI("Window mirror: %s eye drawn=%d %.1f left, %.1f right, %.1f up, %.1f down, full %ldx%ld in %ux%u",choice.eye?"right":"left",int(drawn),
+         57.2958*std::atan(-eye.l),57.2958*std::atan(eye.r),57.2958*std::atan(eye.u),57.2958*std::atan(-eye.d),
+         box.right-box.left,box.bottom-box.top,f.width,f.height);
 }
 // The friends on the game's compass, in its own picture on the monitor (marker_plain.hpp). Who is alone has that picture as it is.
 void plainFriends(const Dx12Frame& f,const Observed& obs,bool play){

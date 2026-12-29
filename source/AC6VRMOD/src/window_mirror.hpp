@@ -5,7 +5,7 @@
 //   AC6VR.cockpit.ini MIRROR=0 the left eye, 1 the right one; the launcher hands it over as AC6VR_MIRROR. Left at first.
 //   AC6VR_MIRROR=-   nothing is drawn, as before: to compare. AC6VR_MIRROR=a: with and without it, three seconds each.
 //
-// Part one is the geometry, without a GPU: which part of the eye's picture fills the window. Part two draws it in one
+// Fit the complete eye projection inside the window. Part two draws it and the HUD together in one
 // pass, on the game's queue, before the runtime gets the images back. Nothing here waits for the GPU.
 #include <windows.h>
 #include <d3d12.h>
@@ -17,11 +17,10 @@
 #include <cstdint>
 #include <cstring>
 #include "stereo.hpp"
-#include "lens_mask.hpp"
 
 namespace ac6::mirror {
 
-using Grid = std::array<float, 9>;   // (u, v, 1) of the window to a point times its third part, row by row
+using Grid = std::array<float, 9>;   // (u, v, 1) of the viewport to a point times its third part, row by row
 
 // A map that is linear in (u, v, 1), from what it does to three points.
 template <class Of>
@@ -33,159 +32,39 @@ template <class Of>
     return {g[0] * u + g[1] * v + g[2], g[3] * u + g[4] * v + g[5], g[6] * u + g[7] * v + g[8]};
 }
 
-// Tangents along the head's own view, not along an eye's: the eyes of some headsets look outwards.
-struct Crop {
-    float l{}, r{}, u{}, d{};
-    float up{}, down{};             // how far it can go up and down with nothing in it that the eye's picture does not have
-    [[nodiscard]] bool usable() const { return r > l && u > d; }
-    [[nodiscard]] Crop moved(float by) const { return {l, r, u + by, d + by, up - by, down + by}; }
-};
-
-[[nodiscard]] inline Rot headOf(const Rot& a, const Rot& b) {
-    const float s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1.f : 1.f;
-    const Rot q{a.x + s * b.x, a.y + s * b.y, a.z + s * b.z, a.w + s * b.w};
-    const float n = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
-    return n > .1f ? Rot{q.x / n, q.y / n, q.z / n, q.w / n} : a;
-}
-// Where a ray of the head's view (tangents) meets the eye's picture: u, v, both times the third part.
-[[nodiscard]] inline Vec inEye(const Eye& e, const Rot& head, float x, float y) {
-    const Vec p = rotate(inverse(e.view.pose.orientation), rotate(head, {x, y, -1}));
-    return {(p.x + e.l * p.z) / (e.r - e.l), (-e.u * p.z - p.y) / (e.u - e.d), -p.z};
+// The entire projection as submitted to OpenXR. Its aspect comes from the
+// frustum, not the resolution chosen by the runtime for its texture.
+[[nodiscard]] inline float eyeAspect(const Eye& e) {
+    const float width = e.r - e.l, height = e.u - e.d;
+    if (!(width > 0 && height > 0)) return 0;
+    const float aspect = width / height;
+    return std::isfinite(aspect) ? aspect : 0;
 }
 
-struct Framing {
-    // The VR mirror favours the upper view. Straight ahead is 55% down the window.
-    // An eye sees less towards the nose, so allow a horizontal offset for a wider frame.
-    float side = .12f, height = .55f;
-    float widest = 1.43f;            // tangent to either side, 55 degrees: beyond it the edges are drawn out too far
-};
-// The largest part of the window's shape with nothing in it that the eye's picture does not have or the lens hides.
-[[nodiscard]] inline Crop frame(const Pair& pair, int eye, float aspect, const lens::Needs* needs = nullptr, Framing f = {}) {
-    if (!(aspect > .2f && aspect < 8) || eye < 0 || eye > 1) return {};
-    const Eye& e = pair.eye[eye];
-    if (!(e.r - e.l > .1f) || !(e.u - e.d > .1f)) return {};
-    const Rot head = headOf(pair.eye[0].view.pose.orientation, pair.eye[1].view.pose.orientation);
-    const auto seen = [&](float x, float y) {
-        const Vec p = inEye(e, head, x, y);
-        if (!(p.z > .05f)) return false;
-        const float u = p.x / p.z, v = p.y / p.z;
-        if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return false;
-        // The cell of the point, and the ones half a cell beside it: what is hidden is drawn coarsely (unseen_rate.hpp),
-        // and the filter of the pass must not mix it in at the window's rim.
-        constexpr float beside = .5f / lens::Needs::side;
-        for (const float a : {-beside, beside}) for (const float b : {-beside, beside}) {
-            const float x0 = std::clamp(u + a, 0.f, .999f), y0 = std::clamp(v + b, 0.f, .999f);
-            if (needs && needs->within(x0, y0, x0 + 1e-5f, y0 + 1e-5f) == lens::Need::none) return false;
-        }
-        return true;
-    };
-    if (!seen(0, 0)) return {};
-    const auto most = [](float high, auto&& good) {
-        if (good(high)) return high;
-        float low = 0;
-        for (int i = 0; i < 18; ++i) { const float mid = .5f * (low + high); (good(mid) ? low : high) = mid; }
-        return low;
-    };
-    const float left = most(f.widest, [&](float t) { return seen(-t, 0); }), right = most(f.widest, [&](float t) { return seen(t, 0); });
-    if (!(left + right > .1f)) return {};
-    const float at = std::clamp(left / (left + right), .5f - f.side, .5f + f.side);
-    const auto cut = [&](float wide) {
-        const float high = wide / aspect;
-        return Crop{-at * wide, (1 - at) * wide, f.height * high, (f.height - 1) * high};
-    };
-    const auto whole = [&](const Crop& c) {
-        constexpr int n = lens::Needs::side;   // a step is never longer than a cell of the lens
-        for (int i = 0; i <= n; ++i) {
-            const float t = float(i) / n, x = c.l + t * (c.r - c.l), y = c.d + t * (c.u - c.d);
-            if (!seen(x, c.u) || !seen(x, c.d) || !seen(c.l, y) || !seen(c.r, y)) return false;
-        }
-        return true;
-    };
-    const float wide = most(2 * f.widest, [&](float w) { return whole(cut(w)); });
-    if (!(wide > .1f)) return {};
-    Crop c = cut(wide);
-    c.up = most(c.u - c.d, [&](float by) { return whole(c.moved(by)); });
-    c.down = most(c.u - c.d, [&](float by) { return whole(c.moved(-by)); });
-    return c;
+// One axis fills the target. Round only the other axis to the nearest
+// pixel. An odd pixel of spare space goes on the right or the bottom.
+[[nodiscard]] inline D3D12_RECT fit(LONG width, LONG height, float aspect) {
+    if (width <= 0 || height <= 0) return {};
+    if (!(aspect > 0)) return {0, 0, width, height}; // non-VR desktop
+    LONG w = width, h = height;
+    if (height * aspect < width) w = std::max(1L, std::lround(height * aspect));
+    else h = std::max(1L, std::lround(width / aspect));
+    const LONG x = (width - w) / 2, y = (height - h) / 2;
+    return {x, y, x + w, y + h};
 }
 
-// Keep the upper view even when the instruments are below it. Follow the compass or boss gauge
-// only when it would leave the top of the window. The headset and the desktop cockpit use their own views.
-struct Reach {
-    float top = .385f, topSide = .30f, boss = .465f, bossSide = .24f;
-    float margin = .025f, most = .70f;  // shares of the window height
-};
-// `boss`: how much of a boss gauge there is, 0 to 1.
-[[nodiscard]] inline Crop follow(const Crop& c, const Pair& pair, float boss = 0, Reach r = {}) {
-    if (!c.usable()) return c;
-    const Rot head = headOf(pair.eye[0].view.pose.orientation, pair.eye[1].view.pose.orientation), back = inverse(head);
-    // Highest visible HUD mark in the head's view, in tangent units.
-    const auto upper = [&](Rot cabin) {
-        const Vec ahead = rotate(inverse(cabin), rotate(head, {0, 0, -1}));
-        // Turned to the side with the head: only its nod and its lean count.
-        const float side = std::hypot(ahead.x, ahead.z) > .05f ? std::atan2(ahead.x, -ahead.z) : 0, cs = std::cos(side), ss = std::sin(side);
-        const auto high = [&](float x, float t) {
-            const Vec p = rotate(back, rotate(cabin, {x * cs + ss, t, x * ss - cs}));
-            return p.y / std::max(-p.z, .15f);
-        };
-        const auto ends = [&](float x, float t) { return std::array{high(-x, t), high(x, t)}; };
-        const auto hud = ends(r.topSide, r.top), gauge = ends(r.bossSide, r.boss);
-        const float top = std::max(hud[0], hud[1]), over = std::max({top, gauge[0], gauge[1]});
-        return top + (over - top) * std::clamp(boss, 0.f, 1.f);
-    };
-    const float tall = c.u - c.d, level = upper(pair.panel.orientation);
-    const float board = pair.tilted() ? upper(pair.board().orientation) : level;
-    // PITCH LOCK can raise the HUD further on slopes. Leave the head's forward ray inside.
-    const float limit = std::min(.92f * tall, r.most * tall + std::max(0.f, board - level));
-    const float wanted = std::min(board + r.margin * tall, limit);
-    return c.moved(std::clamp(wanted - c.u, 0.f, c.up));
-}
-
-// From the window to the eye's picture, and to the HUD's panel as that eye sees it.
-[[nodiscard]] inline Grid eyeGrid(const Pair& pair, int eye, const Crop& c) {
-    const Rot head = headOf(pair.eye[0].view.pose.orientation, pair.eye[1].view.pose.orientation);
-    return grid([&](float u, float v) { return inEye(pair.eye[eye], head, c.l + u * (c.r - c.l), c.u - v * (c.u - c.d)); });
-}
-[[nodiscard]] inline Grid panelGrid(const Pair& pair, int eye, const Crop& c, const XrPosef& panel, XrExtent2Df size) {
-    const Rot head = headOf(pair.eye[0].view.pose.orientation, pair.eye[1].view.pose.orientation), back = inverse(panel.orientation);
-    const Vec o = rotate(back, minus(pair.eye[eye].view.pose.position, panel.position));   // the eye, seen from the panel
+// One-to-one eye UVs, including the periphery. Project the HUD from the
+// same optical pose even on a headset with outward-canted displays.
+inline constexpr Grid fullEye{1, 0, 0, 0, 1, 0, 0, 0, 1};
+[[nodiscard]] inline Grid panelGrid(const Eye& e, const XrPosef& panel, XrExtent2Df size) {
+    const Rot back = inverse(panel.orientation);
+    const Vec o = rotate(back, minus(e.view.pose.position, panel.position));
     return grid([&](float u, float v) {
-        const Vec p = rotate(back, rotate(head, {c.l + u * (c.r - c.l), c.u - v * (c.u - c.d), -1}));
+        const Vec ray{e.l + u * (e.r - e.l), e.u - v * (e.u - e.d), -1};
+        const Vec p = rotate(back, rotate(e.view.pose.orientation, ray));
         return Vec{(o.z * p.x - o.x * p.z) / size.width - .5f * p.z, (o.y * p.z - o.z * p.y) / size.height - .5f * p.z, -p.z};
     });
 }
-
-// The frame of the eye that was worked out last, kept while headset and window stay the same.
-class Frame {
-    Crop crop;
-    std::array<float, 10> key{};
-    uint32_t mask{};
-    bool known{};
-public:
-    [[nodiscard]] const Crop& at(const Pair& pair, int eye, float aspect, const lens::Needs* needs, uint32_t turn, bool* fresh = nullptr) {
-        const Eye& e = pair.eye[eye];
-        const auto head = headOf(pair.eye[0].view.pose.orientation, pair.eye[1].view.pose.orientation);
-        const auto ahead = rotate(inverse(e.view.pose.orientation), rotate(head, {0, 0, -1})), up = rotate(inverse(e.view.pose.orientation), rotate(head, {0, 1, 0}));
-        const std::array<float, 10> now{e.l, e.r, e.u, e.d, aspect, ahead.x, ahead.y, up.x, float(eye), needs ? 1.f : 0.f};
-        bool same = known && mask == turn;
-        for (size_t i = 0; i < now.size() && same; ++i) same = std::abs(now[i] - key[i]) < 2e-3f;
-        if (fresh) *fresh = !same;
-        if (!same) { crop = frame(pair, eye, aspect, needs); key = now; mask = turn; known = true; }
-        return crop;
-    }
-};
-// A boss gauge comes and goes; the frame takes a second for its way.
-class Ease {
-    float is{};
-    uint64_t last{};
-public:
-    float to(bool on, uint64_t ms) {
-        const float step = last ? float(std::min<uint64_t>(ms - last, 100)) / 1000 : 0;
-        last = ms;
-        is = std::clamp(is + (on ? step : -step), 0.f, 1.f);
-        return is * is * (3 - 2 * is);
-    }
-};
 
 // Parts of the panel that do not go where `panel` has them: each stands at its own place in the window, pixel for pixel, and
 // is missing from the rest. The last one is higher up by `lift` of the window. Shares of the panel's picture, which has the
@@ -376,7 +255,13 @@ public:
         const auto size = to.back->GetDesc();
         return keep(size.Width, size.Height);
     }
-    bool draw(const Target& to, const Source& from, const Grid& eye, const Grid& panel, const Pins& pins = {}) {
+    bool drawEye(const Target& to, Source from, const Eye& e, const XrPosef& pose, XrExtent2Df size) {
+        const float aspect = eyeAspect(e);
+        if (!(aspect > 0)) return false;
+        if (!(size.width > 0 && size.height > 0)) from.panel = nullptr;
+        return draw(to, from, fullEye, from.panel ? panelGrid(e, pose, size) : Grid{}, {}, aspect);
+    }
+    bool draw(const Target& to, const Source& from, const Grid& eye, const Grid& panel, const Pins& pins = {}, float aspect = 0) {
         if (!to.device || !to.queue || !to.back || !from.eye) return false;
         const auto size = to.back->GetDesc();
         if ((from.eye->GetDesc().Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE) || (from.panel && (from.panel->GetDesc().Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))) return false;
@@ -398,10 +283,24 @@ public:
         const UINT n = from.panel ? 3 : 2;
         list->ResourceBarrier(n, b);
         list->OMSetRenderTargets(2, &target, TRUE, nullptr);
-        const D3D12_VIEWPORT port{0, 0, float(size.Width), float(size.Height), 0, 1};
-        const D3D12_RECT all{0, 0, LONG(size.Width), LONG(size.Height)};
+        const LONG width = LONG(size.Width), height = LONG(size.Height);
+        const auto box = fit(width, height, aspect);
+        // Keep the black bars in the cached frame too. Clear only the strips:
+        // the game has already drawn a different picture under this pass.
+        D3D12_RECT bars[2]{};
+        UINT count = 0;
+        if (box.left > 0) bars[count++] = {0, 0, box.left, height};
+        if (box.right < width) bars[count++] = {box.right, 0, width, height};
+        if (box.top > 0) bars[count++] = {0, 0, width, box.top};
+        if (box.bottom < height) bars[count++] = {0, box.bottom, width, height};
+        if (count) {
+            constexpr float black[]{0, 0, 0, 1};
+            list->ClearRenderTargetView(target, black, count, bars);
+            list->ClearRenderTargetView({target.ptr + targetStep}, black, count, bars);
+        }
+        const D3D12_VIEWPORT port{float(box.left), float(box.top), float(box.right - box.left), float(box.bottom - box.top), 0, 1};
         list->RSSetViewports(1, &port);
-        list->RSSetScissorRects(1, &all);
+        list->RSSetScissorRects(1, &box);
         list->SetGraphicsRootSignature(root.Get());
         list->SetPipelineState(pipeline.Get());
         ID3D12DescriptorHeap* heaps[]{views.Get()};

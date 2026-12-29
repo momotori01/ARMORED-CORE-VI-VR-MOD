@@ -1,7 +1,7 @@
 // The window beside the headset (window_mirror.hpp): the part of the eye's picture that is shown, the maps to the eye
 // and to the HUD's panel, and the pass itself on the software renderer.
 #include "window_mirror.hpp"
-#include "unseen_rate.hpp"
+#include "lens_mask.hpp"
 #include <dxgi1_4.h>
 #include <d3d12sdklayers.h>
 #include <cstdio>
@@ -35,211 +35,54 @@ static Pair optics(float outwards, Rot head = {0, 0, 0, 1}, Vec at = {}) {
     p.panel = {head, plus(at, rotate(head, {0, 0, -2}))};
     return p;
 }
-static float wide(const mirror::Crop& c) { return c.r - c.l; }
-
-// What the lens hides stays out of the window, and with it whatever is drawn in blocks of 4x4 (unseen_rate.hpp): beside the
-// eye's part of the game's picture, and in its corners where they are coarse, too (AC6VR_COARSE_CORNERS). Every pixel of
-// the window, and the neighbours that the filter mixes in.
-static int nothingHidden() {
-    constexpr uint32_t tile = 16;
-    constexpr auto coarse = uint8_t(D3D12_SHADING_RATE_4X4);
-    const unseen::Size own{1402, 1402}, game{2560, 1440};
-    unsigned blocks = 0;
-    for (const float degrees : {42.f, 46.f, 50.f, 52.f, 56.f}) for (const float outwards : {0.f, .0873f}) for (int eye = 0; eye < 2; ++eye) {
-        const auto p = optics(outwards);
-        const auto& e = p.eye[eye];
-        lens::Eye glass;
-        glass.set(lens::round(degrees));
-        const auto& needs = glass.at({e.l, e.r, e.u, e.d});
-        const auto rates = unseen::plan(needs, own, tile, coarse);
-        // The game's one wide picture, 16:9, and where this eye's lies in it.
-        const float tx = 1.75f, ty = tx * 9 / 16;
-        const unseen::Warp warp{(e.l + tx) / (2 * tx), (ty - e.u) / (2 * ty), 1, 0, (e.r - e.l) / (2 * tx), 0, 0, 0, 0, (e.u - e.d) / (2 * ty), 0, 0};
-        const auto wide = unseen::plan(warp, game, tile, float(game.width) / 40, coarse, &needs);
-        CHECK(needs.hidden() > .02f);
-        blocks += unsigned(std::count(wide.begin(), wide.end(), coarse));
-        const auto rate = [&](const std::vector<uint8_t>& r, const unseen::Size& z, float x, float y) {   // a pixel's
-            const auto at = [](float v, uint32_t n) { return std::min(uint32_t(std::max(v, 0.f)), n - 1) / tile; };
-            return r[size_t(at(y, z.height)) * ((z.width + tile - 1) / tile) + at(x, z.width)];
-        };
-        for (const float aspect : {16.f / 9, 16.f / 10, 21.f / 9, 32.f / 9}) {
-            const auto c = mirror::frame(p, eye, aspect, &needs);
-            CHECK(c.usable() && std::abs((c.r - c.l) / (c.u - c.d) - aspect) < 1e-3f && c.up >= 0 && c.down >= 0);
-            // As far up and down as it may go with the head's nod, too.
-            for (const float by : {0.f, c.up, -c.down}) if (by == 0 || aspect == 16.f / 9) {
-            const auto g = mirror::eyeGrid(p, eye, c.moved(by));
-            for (int k = 0; k <= 270; ++k) for (int i = 0; i <= 480; ++i) {
-                const Vec m = mirror::through(g, float(i) / 480, float(k) / 270);
-                const float u = m.x / m.z, v = m.y / m.z;
-                for (const float d : {-.5f, .5f}) {
-                    const float x = std::clamp(u + d / own.width, 0.f, .999f), y = std::clamp(v + d / own.height, 0.f, .999f);
-                    CHECK(needs.within(x, y, x + 1e-5f, y + 1e-5f) != lens::Need::none);
-                    CHECK(rate(rates, own, u * own.width + d, v * own.height + d) != coarse);
-                }
-                CHECK(rate(wide, game, (warp[0] + u * warp[4]) * game.width, (warp[1] + v * warp[9]) * game.height) != coarse);
-            }
-            }
-        }
-    }
-    CHECK(blocks > 1000);
-    std::printf("window_mirror: nothing in the window that a lens hides, or of the %u coarse tiles\n", blocks);
-    return 0;
-}
-
-// Where a direction of the cabin (tangents from the recentred head) is in the window, 0 to 1 while it is in it.
-static std::array<float, 2> inWindow(const Pair& p, const mirror::Crop& c, float x, float y) {
-    const Vec d = rotate(inverse(p.eye[0].view.pose.orientation), rotate(p.board().orientation, Vec{x, y, -1}));
-    if (!(d.z < 0)) return {-9, -9};
-    return {(-d.x / d.z - c.l) / wide(c), (c.u + d.y / d.z) / (c.u - c.d)};
-}
-// Bias the mirror upwards and keep the upper HUD when the player nods (follow()).
-static int follows() {
-    const Rot aside = about({0, 1, 0}, 1.1f);      // the cabin does not look where the runtime's room does
-    const auto held = [&](float up, float lean, float turn) {
-        auto p = optics(0, times(aside, times(about({0, 1, 0}, -turn / 57.2958f), times(about({1, 0, 0}, up / 57.2958f), about({0, 0, 1}, lean / 57.2958f)))));
-        p.panel.orientation = aside;
-        return p;
-    };
-    const auto in = [](std::array<float, 2> a) { return a[0] >= 0 && a[0] <= 1 && a[1] >= 0 && a[1] <= 1; };
-    for (int eye = 0; eye < 2; ++eye) {
-        const auto rest = mirror::frame(held(0, 0, 0), eye, 16.f / 9);
-        CHECK(wide(rest) > 2.3f && rest.up > .2f && rest.down > .4f);
-        CHECK(std::abs(rest.u / (rest.u - rest.d) - .55f) < 1e-5f);
-        CHECK(std::abs(mirror::follow(rest, held(0, 0, 0)).u - rest.u) < 1e-5f);
-        for (float up = -14; up <= 6; up += .5f) for (const float turn : {-8.f, 0.f, 8.f}) for (const float lean : {-3.f, 0.f, 3.f}) {
-            const auto p = held(up, lean, turn);
-            const auto c = mirror::follow(rest, p);
-            CHECK(std::abs(wide(c) - wide(rest)) < 1e-6f && std::abs((c.u - c.d) - (rest.u - rest.d)) < 1e-5f);      // moved and nothing else
-            for (const float x : {-.38f, .38f}) CHECK(in(inWindow(p, c, x, lean == 0 && turn == 0 ? .38f : .34f)));    // the compass
-            for (const float x : {-.365f, .365f}) CHECK(in(inWindow(p, c, x, .3165f)));                               // the COM
-            CHECK(c.u >= rest.u && c.u > -c.d);
-            for (const float x : {-.42f, .40f}) CHECK(in(inWindow(p, c, x, -.35f))); // upper instruments
-        }
-        // Keep the boss gauge and the reticle.
-        for (float up = -12; up <= 2; up += 1) {
-            const auto p = held(up, 0, 0);
-            CHECK(in(inWindow(p, mirror::follow(rest, p, 1), 0, .455f)) && in(inWindow(p, mirror::follow(rest, p, 1), 0, 0.f)));
-        }
-        // At a deep nod the gauge would leave the frame without the extra headroom.
-        const auto nod = held(-16, 0, 0);
-        CHECK(!in(inWindow(nod, rest, 0, .455f)));
-        CHECK(in(inWindow(nod, mirror::follow(rest, nod, 1), 0, .455f)));
-        CHECK(mirror::follow(rest, nod, 1).u > mirror::follow(rest, nod).u);
-        // Never beyond what the eye has, wherever the head turns, and no jump on the way.
-        float before = mirror::follow(rest, held(-89, 5, 0)).u;
-        for (float up = -89; up <= 89; up += .25f) {
-            const auto c = mirror::follow(rest, held(up, 5, 0));
-            CHECK(c.up > -1e-4f && c.down > -1e-4f && std::abs(c.u - before) < .03f && c.u > .2f * (c.u - c.d) && c.d < 0);
-            before = c.u;
-        }
-        for (const float up : {-30.f, -8.f, 0.f, 20.f}) {
-            before = mirror::follow(rest, held(up, -4, -180)).u;
-            for (float turn = -180; turn <= 180; turn += 1) {
-                const auto c = mirror::follow(rest, held(up, -4, turn));
-                CHECK(std::abs(c.u - before) < .002f);          // a turn of the head alone moves nothing
-                before = c.u;
-            }
-        }
-    }
-    // PITCH LOCK: the cabin leans, and it is the cabin that is followed.
-    auto p = held(-5, 0, 0);
-    p.tilt = about({1, 0, 0}, -.2f);
-    auto q = held(-5, 0, 0);
-    q.panel.orientation = p.board().orientation;
-    const auto rest = mirror::frame(p, 1, 16.f / 9);
-    CHECK(std::abs(mirror::follow(rest, p).u - mirror::follow(rest, q).u) < 1e-4f && std::abs(mirror::follow(rest, p).u - mirror::follow(rest, held(-5, 0, 0)).u) > .02f);
-    // On a slope the HUD can push the crop higher but the instrument panel never pulls it down.
-    const auto slope = [&](float nose, float up) { auto s = held(up, 0, 0); s.tilt = about({1, 0, 0}, -nose / 57.2958f); return s; };
-    const auto all = [&](const Pair& s, const mirror::Crop& c) {
-        for (const float x : {-.38f, .38f}) if (!in(inWindow(s, c, x, .375f))) return false;
-        for (const float x : {-.42f, .40f}) if (!in(inWindow(s, c, x, 0.f))) return false;
-        return true;
-    };
-    for (float nose = -17; nose <= 12; nose += 1) for (const float up : {-9.f, -6.f}) CHECK(all(slope(nose, up), mirror::follow(rest, slope(nose, up))));
-    const auto seen = mirror::follow(rest, slope(-16, -6));
-    CHECK(std::abs(seen.u - rest.u) < 1e-5f && seen.u > -seen.d);
-    // No jump while it leans, straight ahead never leaves the window, and a seat that does not lean has the frame that it had.
-    for (const float up : {-30.f, -6.f, 0.f, 20.f}) {
-        float before = mirror::follow(rest, slope(-60, up)).u;
-        for (float nose = -60; nose <= 60; nose += .25f) {
-            const auto c = mirror::follow(rest, slope(nose, up));
-            CHECK(c.up > -1e-4f && c.down > -1e-4f && std::abs(c.u - before) < .03f && c.u >= rest.u && c.d < 0);
-            before = c.u;
-        }
-    }
-    // A lens that leaves no room above and below: the frame stays where it is.
-    lens::Eye glass;
-    glass.set(lens::round(46));
-    const auto& e = p.eye[1];
-    const auto tight = mirror::frame(p, 1, 16.f / 9, &glass.at({e.l, e.r, e.u, e.d}));
-    const auto c = mirror::follow(tight, held(-20, 0, 0));
-    CHECK(tight.usable() && c.u <= tight.u + tight.up + 1e-5f && c.d >= tight.d - tight.down - 1e-5f);
-    CHECK(!mirror::follow({}, p).usable());
-    mirror::Ease ease;
-    CHECK(ease.to(true, 1000) == 0);
-    float last = 0;
-    for (uint64_t t = 1011; t < 2100; t += 11) { const float now = ease.to(true, t); CHECK(now >= last && now - last < .03f); last = now; }
-    CHECK(last == 1 && ease.to(false, 9000) > .9f);             // a long gap is not a jump
-    std::printf("window_mirror: upper view and HUD stay in the window while the head nods from -14 to 6 degrees\n");
-    return 0;
-}
 
 static int geometry() {
-    const auto turned = times(about({0, 1, 0}, .7f), times(about({1, 0, 0}, -.4f), about({0, 0, 1}, .2f)));
-    for (const float outwards : {0.f, .0873f}) for (int eye = 0; eye < 2; ++eye) for (const float aspect : {16.f / 9, 16.f / 10, 21.f / 9}) {
-        const auto p = optics(outwards), q = optics(outwards, turned, {3, -1, 2});
-        const auto c = mirror::frame(p, eye, aspect), same = mirror::frame(q, eye, aspect);
-        CHECK(c.usable());
-        CHECK(std::abs(wide(c) / (c.u - c.d) - aspect) < 1e-3f);                      // nothing is stretched
-        CHECK(std::abs(c.l - same.l) < 2e-3f && std::abs(c.u - same.u) < 2e-3f);         // however the head is held
-        const float ahead = -c.l / wide(c), high = c.u / (c.u - c.d);
-        CHECK(ahead > .37f && ahead < .63f && std::abs(high - .55f) < 1e-3f);
-        CHECK(eye ? ahead <= .5f : ahead >= .5f);                                        // more of the side the eye sees more of
-        if (aspect < 1.8f) CHECK(wide(c) > 1.6f);                                        // at least 78 degrees
-        const auto g = mirror::eyeGrid(p, eye, c);
-        for (int i = 0; i <= 20; ++i) for (int k = 0; k <= 20; ++k) {
-            const float u = float(i) / 20, v = float(k) / 20;
-            const Vec m = mirror::through(g, u, v);
-            const float s = m.x / m.z, t = m.y / m.z;
-            CHECK(m.z > 0 && s > -1e-3f && s < 1.001f && t > -1e-3f && t < 1.001f);      // never beside the eye's picture
-            // The same ray the long way: a point far ahead of the head, seen by the turned eye.
-            const Vec ray = rotate(inverse(p.eye[eye].view.pose.orientation), Vec{c.l + u * wide(c), c.u - v * (c.u - c.d), -1});
-            CHECK(std::abs(p.eye[eye].l + s * (p.eye[eye].r - p.eye[eye].l) + ray.x / ray.z) < 1e-3f);
-            CHECK(std::abs(p.eye[eye].u - t * (p.eye[eye].u - p.eye[eye].d) + ray.y / ray.z) < 1e-3f);
+    const Rot turned = times(about({0, 1, 0}, .7f), times(about({1, 0, 0}, -.4f), about({0, 0, 1}, .2f)));
+    for (const float cant : {0.f, .0873f, .2f}) for (int eye = 0; eye < 2; ++eye) {
+        const auto p = optics(cant, turned, {3, -1, 2});
+        const auto& e = p.eye[eye];
+        const float aspect = mirror::eyeAspect(e);
+        CHECK(std::abs(aspect - (e.r - e.l) / (e.u - e.d)) < 1e-6f);
+        const auto hidden = lens::round(48);
+        const lens::Needs mask(&hidden, {e.l, e.r, e.u, e.d}, 0);
+        CHECK(mask.hidden() > .02f);
+        for (const auto [w, h] : {std::array{1920L, 1080L}, std::array{1920L, 1200L}, std::array{3440L, 1440L},
+                                  std::array{5120L, 1440L}, std::array{801L, 801L}, std::array{721L, 1281L}}) {
+            const auto box = mirror::fit(w, h, aspect);
+            const LONG width = box.right - box.left, height = box.bottom - box.top;
+            CHECK(box.left >= 0 && box.top >= 0 && box.right <= w && box.bottom <= h);
+            CHECK(std::abs(w - box.right - box.left) <= 1 && std::abs(h - box.top - box.bottom) <= 1);
+            if (w >= h * aspect) CHECK(height == h && std::abs(width - h * aspect) <= .501f);
+            else CHECK(width == w && std::abs(height - w / aspect) <= .501f);
+            // Every lens-visible cell, and all four texture corners even with no visibility mask.
+            constexpr int n = lens::Needs::side;
+            for (int j = 0; j <= n; ++j) for (int i = 0; i <= n; ++i) {
+                const float u = float(i) / n, v = float(j) / n;
+                if (i && i != n && j && j != n && mask.within(u, v, u + 1.f/n, v + 1.f/n) == lens::Need::none) continue;
+                const float x = box.left + u * width, y = box.top + v * height;
+                CHECK(x >= 0 && x <= w && y >= 0 && y <= h);
+                const Vec ray = mirror::through(mirror::fullEye, (x - box.left) / width, (y - box.top) / height);
+                CHECK(std::abs(ray.x / ray.z - u) < 1e-5f && std::abs(ray.y / ray.z - v) < 1e-5f);
+            }
         }
-        // The HUD's panel: its corners, seen from this eye.
+        // Verify HUD registration independently from the eye rays, including head tilt,
+        // an asymmetric frustum and a panel turned relative to the head.
         const XrExtent2Df size{2.8f, 1.575f};
-        const auto h = mirror::panelGrid(q, eye, c, q.panel, size);
-        for (const float a : {0.f, .3f, 1.f}) for (const float b : {0.f, .8f, 1.f}) {
-            const Vec point = plus(q.panel.position, rotate(q.panel.orientation, {(a - .5f) * size.width, (.5f - b) * size.height, 0}));
-            const Vec d = rotate(inverse(turned), minus(point, q.eye[eye].view.pose.position));
-            const Vec m = mirror::through(h, (-d.x / d.z - c.l) / wide(c), (c.u + d.y / d.z) / (c.u - c.d));
-            CHECK(m.z > 0 && std::abs(m.x / m.z - a) < 1e-3f && std::abs(m.y / m.z - b) < 1e-3f);
+        for (float pitch : {-.35f, 0.f, .35f}) {
+            auto panel = p.panel;
+            panel.orientation = times(turned, about({1, 0, 0}, pitch));
+            const auto g = mirror::panelGrid(e, panel, size);
+            for (const float a : {0.f, .3f, 1.f}) for (const float b : {0.f, .8f, 1.f}) {
+                const Vec point = plus(panel.position, rotate(panel.orientation, {(a - .5f) * size.width, (.5f - b) * size.height, 0}));
+                const Vec d = rotate(inverse(e.view.pose.orientation), minus(point, e.view.pose.position));
+                const Vec m = mirror::through(g, (-d.x / d.z - e.l) / (e.r - e.l), (e.u + d.y / d.z) / (e.u - e.d));
+                CHECK(m.z > 0 && std::abs(m.x / m.z - a) < 1e-3f && std::abs(m.y / m.z - b) < 1e-3f);
+            }
         }
     }
-    // A lens that hides the corners: the window stays inside of it, and is as large as that allows.
-    const auto p = optics(0);
-    lens::Mesh hidden;
-    const auto& e = p.eye[0];
-    for (const auto& [x, y, a, b] : {std::array{e.l, e.u, .9f, -.7f}, std::array{e.r, e.u, -.5f, -.7f}, std::array{e.l, e.d, .9f, .9f}, std::array{e.r, e.d, -.6f, 1.f}}) {
-        const auto n = uint32_t(hidden.at.size());
-        hidden.at.insert(hidden.at.end(), {{x, y}, {x + a, y}, {x, y + b}});
-        hidden.index.insert(hidden.index.end(), {n, n + 1, n + 2});
-    }
-    const lens::Needs needs(&hidden, {e.l, e.r, e.u, e.d}, 0);
-    const auto whole = mirror::frame(p, 0, 16.f / 9), inside = mirror::frame(p, 0, 16.f / 9, &needs);
-    CHECK(needs.hidden() > .05f && inside.usable() && wide(inside) < wide(whole) - .02f && wide(inside) > .7f * wide(whole));
-    const auto dark = [&](float x, float y) { const float u = (x - e.l) / (e.r - e.l), v = (e.u - y) / (e.u - e.d); return needs.within(u, v, u + .001f, v + .001f) == lens::Need::none; };
-    for (int i = 0; i <= 50; ++i) for (int k = 0; k <= 50; ++k)
-        CHECK(!dark(inside.l + wide(inside) * float(i) / 50, inside.d + (inside.u - inside.d) * float(k) / 50));
-    // Worked out once, not in every frame; again when something changes.
-    mirror::Frame f;
-    bool fresh = false;
-    (void)f.at(p, 0, 16.f / 9, nullptr, 0, &fresh); CHECK(fresh);
-    (void)f.at(optics(0, turned), 0, 16.f / 9, nullptr, 0, &fresh); CHECK(!fresh);
-    (void)f.at(p, 0, 16.f / 9, &needs, 1, &fresh); CHECK(fresh);
-    (void)f.at(p, 1, 16.f / 9, &needs, 1, &fresh); CHECK(fresh);
-    CHECK(!mirror::frame(p, 0, 0).usable() && !mirror::frame(p, 2, 1.7f).usable());
+    CHECK(mirror::eyeAspect(Eye{}) == 0 && mirror::fit(0, 720, 1.f).right == 0);
+    CHECK(mirror::fit(1920, 1080, 0).right == 1920 && mirror::fit(1920, 1080, 0).bottom == 1080);
+    std::printf("window_mirror: entire optical field, centred without stretching, either eye, six aspects, HUD aligned\n");
     using C = mirror::Choice;
     CHECK(C::parse(nullptr).eye == 0 && C::parse(L"0").eye == 0 && C::parse(L"1").eye == 1 && C::parse(L"7").eye == 0 && C::parse(L"11").eye == 0);
     CHECK(C::parse(L"1").shown(0) && !C::parse(L"-").shown(0) && C::parse(L"a").shown(100) && !C::parse(L"a").shown(3100));
@@ -357,8 +200,43 @@ static int pass() {
         auto back = gpu.image(w, h, format, present, [](UINT, UINT) { return 0xC0000000u; });
         const auto bare = gpu.read(back.Get(), present);
         const auto p = optics(.0873f);
-        const auto c = mirror::frame(p, 0, float(w) / h);
-        const auto eyeMap = mirror::eyeGrid(p, 0, c), panelMap = mirror::panelGrid(p, 0, c, p.panel, {2.8f, 1.575f});
+        const auto eyeMap = mirror::fullEye, panelMap = mirror::panelGrid(p.eye[0], p.panel, {2.8f, 1.575f});
+        // Whole-eye mode: sample the actual pass, including the bars on a non-black
+        // previous frame. Both render targets must contain the same black border.
+        for (const auto& e : p.eye) for (const auto [width, height] : {std::array{w, h}, std::array{641u, 180u}, std::array{181u, 319u}}) {
+            mirror::Window fitted;
+            auto bg = gpu.image(width, height, format, present, [](UINT, UINT) { return 0xFFFFFFFFu; });
+            const mirror::Window::Target out{gpu.d.Get(), gpu.q.Get(), bg.Get(), format};
+            const auto box = mirror::fit(width, height, mirror::eyeAspect(e));
+            const auto panel = mirror::panelGrid(e, p.panel, {2.8f, 1.575f});
+            CHECK(fitted.drawEye(out, {eye.Get(), nullptr, srgb}, e, {}, {}));
+            const auto plainEye = gpu.read(bg.Get(), present);
+            CHECK(fitted.drawEye(out, {eye.Get(), hud.Get(), srgb}, e, p.panel, {2.8f, 1.575f}));
+            const auto withHud = gpu.read(bg.Get(), present);
+            unsigned outside = 0, inside = 0, marks = 0;
+            for (LONG y = 0; y < LONG(height); ++y) for (LONG x = 0; x < LONG(width); ++x) {
+                const auto i = size_t(y) * width + x;
+                const auto a = plainEye[i], b = withHud[i];
+                if (x < box.left || x >= box.right || y < box.top || y >= box.bottom) {
+                    CHECK(a == (ten ? 0xC0000000u : 0xFF000000u) && b == a);
+                    ++outside;
+                    continue;
+                }
+                ++inside;
+                const float u = (x - box.left + .5f) / (box.right - box.left), v = (y - box.top + .5f) / (box.bottom - box.top);
+                CHECK(std::abs(part(a, 0) - u) < .009f && std::abs(part(a, 1) - v) < .009f && std::abs(part(a, 2) - 100.f / 255) < .004f);
+                const auto n = mirror::through(panel, u, v);
+                const auto hu = n.x / n.z, hv = n.y / n.z;
+                if (hu > .27f && hu < .73f && hv > .36f && hv < .64f) {
+                    CHECK(std::abs(part(b, 1) - stored(.5f + linear(part(a, 1)) * (1 - 128.f / 255))) < .008f);
+                    ++marks;
+                } else if (hu < .23f || hu > .77f || hv < .31f || hv > .69f) CHECK(a == b);
+            }
+            CHECK(outside && inside && marks > inside / 40);
+            auto next = gpu.image(width, height, format, present, [](UINT, UINT) { return 0xFFFFFFFFu; });
+            CHECK(fitted.again({gpu.d.Get(), gpu.q.Get(), next.Get(), format}) && gpu.read(next.Get(), present) == withHud);
+        }
+        // Existing full-window desktop path, pins, HUD blend and resize handling.
         mirror::Window window;
         const mirror::Window::Target to{gpu.d.Get(), gpu.q.Get(), back.Get(), format};
         CHECK(!window.again(to));                                    // nothing yet
@@ -451,11 +329,12 @@ static int pass() {
 
 int main() {
     if (const int bad = geometry()) return bad;
-    if (const int bad = follows()) return bad;
-    if (const int bad = nothingHidden()) return bad;
     const auto p = optics(0);
     for (int eye = 0; eye < 2; ++eye) {
-        const auto c = mirror::frame(p, eye, 16.f / 9);
+        const auto& c = p.eye[eye];
+        const auto fit = mirror::fit(1920, 1080, mirror::eyeAspect(c));
+        std::printf("window_mirror: eye %d at 1920x1080 occupies %ld x %ld, bars %ld, %ld\n", eye,
+                    fit.right - fit.left, fit.bottom - fit.top, fit.left, 1920L - fit.right);
         std::printf("window_mirror: eye %d shows %.1f degrees to the left, %.1f right, %.1f up, %.1f down\n", eye,
                     std::atan(-c.l) * 57.2958, std::atan(c.r) * 57.2958, std::atan(c.u) * 57.2958, std::atan(-c.d) * 57.2958);
     }
