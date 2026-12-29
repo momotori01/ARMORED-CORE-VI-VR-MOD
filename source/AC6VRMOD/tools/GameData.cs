@@ -50,7 +50,7 @@ static partial class GameData
     }
 
     // ---- why something could not be made. One list for everything that is taken from the game; Tools, Card, NoAc: HdTextures.cs.
-    internal enum Fault { None, Files, Read, Version, Damaged, Room, Write, Tools, Card, NoAc, Other }
+    internal enum Fault { None, Files, Read, Version, Damaged, Room, Write, Tools, Card, NoAc, Other, ToolStart }
     internal sealed class Failure : Exception
     {
         public readonly Fault Why;
@@ -93,7 +93,16 @@ static partial class GameData
         case Fault.Write: return t("MOD のフォルダに書き込めない：","The mod's folder cannot be written to: ")+f.At+t("。ウイルス対策ソフトの「フォルダーへのアクセス制御」と、フォルダーのアクセス権を確認する。",". Check \"Controlled folder access\" of your antivirus, and the permissions of the folder.");
         // Larger pictures of the own AC (HdTextures.cs).
         case Fault.Tools: return t("絵を拡大するプログラムが無いか、壊れている：","A program that enlarges the pictures is missing or damaged: ")+f.At+t("。ウイルス対策ソフトの隔離を確認する。",". Check whether your antivirus quarantined it. ")+t(Package.Again(true),Package.Again(false));
-        case Fault.Card: return t("絵を拡大するプログラムが、グラフィックボードで動かなかった（","The program that enlarges the pictures did not run on the graphics card (")+f.At+t("）。ほかのゲームや重いアプリを閉じて、もう一度行う。直らない時は、グラフィックドライバーを更新する。","). Close other games and heavy programs and try again; it goes on where it stopped. If that does not help, update the graphics driver.");
+        case Fault.ToolStart:
+            return t("テクスチャ作成ツールを起動できませんでした。","Could not start the texture tool. ")+f.At;
+        case Fault.Card:
+            if(f.At.EndsWith(" 0xC0000135",StringComparison.OrdinalIgnoreCase))
+                return f.At+t("。必要な DLL を読み込めませんでした。",". A required DLL could not be loaded.")+
+                    (f.At.StartsWith("texconv.exe ",StringComparison.OrdinalIgnoreCase)?
+                     t("Microsoft Visual C++ 再頒布可能パッケージ（x64）を確認してください。"," Check the Microsoft Visual C++ Redistributable (x64)."):"");
+            if(f.At.EndsWith(" vk",StringComparison.Ordinal))
+                return f.At.Substring(0,f.At.Length-3)+t(" で Vulkan の処理に失敗しました。他のゲームを閉じて再試行してください。"," could not complete a Vulkan operation. Close other games and try again.");
+            return t("テクスチャの変換に失敗しました。","Texture conversion failed. ")+f.At;
         case Fault.NoAc: return t("今の機体が分からない。MOD オンでゲームを始め、ガレージまで進んでから終了する。","Your current AC is not known yet. Start the game with the mod, go to the garage, then close the game.");
         default: return t("データを準備できない：","The data could not be prepared: ")+f.At;
         }

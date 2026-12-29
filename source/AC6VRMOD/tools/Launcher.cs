@@ -712,8 +712,15 @@ sealed class Launcher : Form
             press=t("もう一度","Try again");
             warn=true;
             GameData.Fault why=s.Failed.Why;
+            if(why==GameData.Fault.Card || why==GameData.Fault.ToolStart || why==GameData.Fault.Tools) {
+                string tool=s.Failed.At.StartsWith("waifu2x",StringComparison.OrdinalIgnoreCase)?"waifu2x":
+                    s.Failed.At.StartsWith("texconv",StringComparison.OrdinalIgnoreCase)?"texconv":"";
+                if(why==GameData.Fault.Tools) return t("ツールを確認。","Check the tool.")+more;
+                if(why==GameData.Fault.ToolStart) return t("ツール起動失敗。","Tool start failed.")+more;
+                return (tool==""?t("画像の変換失敗。","Conversion failed."):tool+t(" で失敗。"," failed."))+more;
+            }
             return (why==GameData.Fault.Room?t("空き容量が足りない。","The drive is too full."):why==GameData.Fault.Write?t("フォルダに書き込めない。","The folder is locked."):
-                why==GameData.Fault.Tools || why==GameData.Fault.Card?t("作成プログラムの異常。","A program failed."):t("ゲームのデータの異常。","Game data problem."))+more;
+                t("ゲームのデータの異常。","Game data problem."))+more;
         }
         long need=s.Few?s.NeedWorn:s.NeedAll;
         if(need>s.Free) { warn=true;return t("空き容量が足りない。\n約 ","The drive is too full:\n")+((need>>30)+1)+t(" GB が必要。"," GB are needed."); }
@@ -760,7 +767,10 @@ sealed class Launcher : Form
         if(Whole(s)) return s.Few?t("今の機体の分を作成済み（"+size+"）。次回の起動から使用する。","Those of your current AC are ready ("+size+") and used from the next start."):t("作成済み（"+size+"）。次回の起動から使用する。","They are ready ("+size+") and used from the next start.");
         todo=Making.Go;
         press=s.Failed!=null?t("もう一度作成","Try again"):s.Old || s.Made>0?t("続きを作成","Make the rest"):t("作成を開始","Make them");
-        if(s.Failed!=null) { warn=true;return GameData.Words(s.Failed,ja); }
+        if(s.Failed!=null) {
+            warn=true;
+            return GameData.Words(s.Failed,ja)+t("\n「問題を報告」で作成ログを保存できます。","\nUse \"Report a problem\" to save the texture logs.");
+        }
         if(s.Old) return t("ゲームが更新された。変わったパーツだけを作り直す。それまでは標準で表示する。","The game was updated. Only the parts that changed are made again. Standard is used until then.");
         if(s.Few && s.Made>0 && s.Missing>0) return t("今の機体に、まだ作成していないパーツがある（"+s.Missing+" 個）。作成済みのパーツにだけ使用する。","Your current AC has parts that are not made yet ("+s.Missing+"). The finished ones are used.");
         return s.Made>0?t("作成は途中（","Not all of them are made (")+of+t("）。作成済みのパーツにだけ使用する。","). The finished ones are used."):t("まだ作成していない。標準で表示する。","They are not made yet. Standard is used.");
@@ -1738,6 +1748,13 @@ sealed class Launcher : Form
                     one=state(true,10,ready);one.All=10;one.Few=true;one.Missing=0;see(one,true,true,Making.None);
                     one=state(true,10,ready);one.All=10;one.Few=true;one.Missing=2;see(one,true,true,Making.Go);need(w.finerText.Text.Contains("2"),"another AC");
                     var bad=state(true,3,failed);bad.Failed=full;see(bad,true,true,Making.Go);need(w.finerText.ForeColor==Look.Warn && w.finerNote.ForeColor==Look.Warn && w.topDo==Making.Go,"a failure in its colour");
+                    foreach(string error in new[]{"texconv.exe 0xC0000135","waifu2x-ncnn-vulkan.exe vk","texconv.exe 3","texconv.exe (Win32 5) Access denied"}) {
+                        bad=state(true,3,failed);
+                        bad.Failed=new GameData.Failure(error.Contains("Win32")?GameData.Fault.ToolStart:GameData.Fault.Card,error);
+                        see(bad,true,true,Making.Go);
+                        need(w.finerText.Text.Contains(error.Replace(" vk","")) && w.finerText.Text.Contains(l=="ja"?"問題を報告":"Report a problem") &&
+                             (!error.Contains("0135") || w.finerText.Text.Contains("DLL")),"tool and cause: "+error);
+                    }
                     bad=state(false,0,none);bad.Free=1L<<30;bad.NeedAll=7L<<30;see(bad,true,false,Making.None);need(w.topDo==Making.None && w.finerNote.ForeColor==Look.Warn && w.finerNote.Text.Contains("8"),"not enough room, said before");
                     foreach(GameData.Fault why in Enum.GetValues(typeof(GameData.Fault))) { bad=state(true,3,failed);bad.Failed=new GameData.Failure(why,why==GameData.Fault.Room || why==GameData.Fault.Write?full.At:"Game\\Data*.bdt",null,7L<<30);see(bad,true,true,Making.Go); }
                     var old=state(true,0,ready);old.Old=true;old.Size=5L<<30;see(old,true,true,Making.Go);need(w.finerDo.Text==(l=="ja"?"続きを作成":"Make the rest") && w.finerText.ForeColor==Look.Text,"after an update of the game");

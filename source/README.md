@@ -1,6 +1,6 @@
-# AC6VR 0.9.03 source
+# AC6VR 0.9.04 source
 
-This directory contains the 1,479 files from `AC6VRMOD/source.zip` in the [0.9.03 release](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/tag/AC6VR-0.9.03). The files under [AC6VRMOD/](AC6VRMOD/) retain their original names, paths and contents. The README inside that snapshot describes an earlier prototype. See the [project page](../README.md) for current installation and play instructions.
+This directory contains the 1,479 files from `AC6VRMOD/source.zip` in the [0.9.04 release](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/tag/AC6VR-0.9.04). The files under [AC6VRMOD/](AC6VRMOD/) retain their original names, paths and contents. The README inside that snapshot describes an earlier prototype. See the [project page](../README.md) for current installation and play instructions.
 
 ## Where to start
 
@@ -23,10 +23,10 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\AC6VR.exe
 
 Compare the result with the first row below. The second row is for the source archive inside the installed mod.
 
-| File from release 0.9.03 | SHA-256 |
+| File from release 0.9.04 | SHA-256 |
 | --- | --- |
-| `AC6VR.exe` | `14076364912d81459bf827dba902d70fa6e8321a2ed4f778858b8577a66cec1e` |
-| `AC6VRMOD/source.zip` | `8baebc1018be6ac8f4e32312d3723ed91644554e3bd3dd6fc11458317931515d` |
+| `AC6VR.exe` | `498dbc4b5817ebad7388acc6fb242afa0dfb3762b6321c6dbf29bae24e41bed8` |
+| `AC6VRMOD/source.zip` | `347db9eed7d2dd80be150aa2be264a37d56833d8ce8af81afd097c76c4844f2d` |
 
 ## Build notes
 

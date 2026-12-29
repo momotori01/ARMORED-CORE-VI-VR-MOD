@@ -1,10 +1,10 @@
 # ARMORED CORE VI VR MOD
 
-Use your **VR motion controllers** to work the cockpit switches, press **IGNITION**, and wrap both hands around the control sticks.
+Use your **VR motion controllers** to operate the cockpit switches, press the **IGNITION button**, and grip a control stick in each hand.<br>
+You can also play in desktop mode without a headset.
 
-Pilot your AC from inside the cockpit in **ARMORED CORE VI FIRES OF RUBICON** on Steam. You can also play in desktop mode without a headset.
-
-By the way, I put the camera in the cockpit because when you switched to cockpit view in *AC3SL*, you were looking out from inside the core. I love that view.
+By the way, I put the camera in the cockpit because when you switched to cockpit view in *AC3SL*, you were looking out from inside the core. I love that view.<br>
+This cockpit interior isn’t part of the official canon at all.
 
 > **Co-op is still in testing and may have bugs.**
 
@@ -12,9 +12,9 @@ By the way, I put the camera in the cockpit because when you switched to cockpit
 
 ## Download
 
-**[Download AC6VR.exe · 0.9.03](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/download/AC6VR-0.9.03/AC6VR.exe)** · [Release notes and SHA-256](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/tag/AC6VR-0.9.03)
+**[Download AC6VR.exe · 0.9.04](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/download/AC6VR-0.9.04/AC6VR.exe)** · [Release notes and SHA-256](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/tag/AC6VR-0.9.04)
 
-**[Browse the 0.9.03 source code](source/)** before running the download. You can inspect the [installer](source/AC6VRMOD/tools/Setup.cs), [launcher](source/AC6VRMOD/tools/Launcher.cs) and [update and bug report code](source/AC6VRMOD/tools/Support.cs), or [check the file’s SHA-256](source/#check-your-download).
+**[Browse the 0.9.04 source code](source/)** before running the download. You can inspect the [installer](source/AC6VRMOD/tools/Setup.cs), [launcher](source/AC6VRMOD/tools/Launcher.cs) and [update and bug report code](source/AC6VRMOD/tools/Support.cs), or [check the file’s SHA-256](source/#check-your-download).
 
 You only need `AC6VR.exe`. Use **Check for updates** in the launcher for future releases.
 

@@ -301,6 +301,149 @@ static class Support
                 .OrderByDescending(n=>File.GetLastWriteTimeUtc(n)).FirstOrDefault();
         } catch(IOException) { return null; } catch(UnauthorizedAccessException) { return null; }
     }
+    // Worker failures include arbitrary driver output, paths, exception messages and stack traces.
+    // Reconstruct only known diagnostics, even when collecting a previous release's logs.
+    const string textureProgress="offline/hdtex/progress.txt", textureMake="offline/hdtex/make.log", textureUse="offline/addons/hd-textures.log";
+    static readonly string[] textureFiles={textureProgress,textureMake,textureUse};
+    // From the two executables pinned by HdTextures.Known. Do not learn new
+    // labels from the machine collecting a report, even if the files have changed.
+    static readonly string[] vulkanNames={
+        "vkAllocateCommandBuffers","vkAllocateDescriptorSets","vkAllocateMemory","vkBeginCommandBuffer",
+        "vkCreateBuffer","vkCreateCommandPool","vkCreateComputePipelines","vkCreateDescriptorPool",
+        "vkCreateDescriptorSetLayout","vkCreateDescriptorUpdateTemplateKHR","vkCreateDevice","vkCreateFence",
+        "vkCreateImage","vkCreateImageView","vkCreateInstance","vkCreatePipelineLayout","vkCreateSampler",
+        "vkCreateSemaphore","vkCreateShaderModule","vkEndCommandBuffer","vkEnumerateDeviceExtensionProperties",
+        "vkEnumerateInstanceExtensionProperties","vkEnumerateInstanceVersion","vkEnumeratePhysicalDevices",
+        "vkFlushMappedMemoryRanges","vkGetPhysicalDeviceCooperativeMatrixFlexibleDimensionsPropertiesNV",
+        "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR","vkGetPhysicalDeviceCooperativeMatrixPropertiesNV",
+        "vkGetPhysicalDeviceCooperativeVectorPropertiesNV","vkInvalidateMappedMemoryRanges","vkQueueSubmit",
+        "vkResetCommandBuffer","vkResetFences","vkWaitForFences"};
+    static readonly string[] texconvSteps={
+        "BC non-multiple-of-4 fixup","DXT5 RXGB","DXT5nm","colorkey","compress","convert",
+        "converttosingleplane","copy compressed to single level","copy to single level","decompress",
+        "demultiply alpha","fliprotate","inverty","keepcoverage","mipmaps","normalmap","premultiply alpha",
+        "reconstructz","resize","rotate color apply","swizzle","tonemap apply","tonemap maxlum"};
+    static readonly Regex vulkanError=new Regex(@"\b(?:"+string.Join("|",vulkanNames)+@") failed\b(?: -?[0-9]{1,10}(?=$|[\s,;:)]))?");
+    static readonly Regex texconvError=new Regex(@"\bFAILED \[(?<step>"+string.Join("|",texconvSteps.Select(Regex.Escape))+@")\] \((?<hex>[0-9a-fA-F]{8})(?=\)|: )");
+    static readonly Regex fixedError=new Regex(@"\b(?:invalid gpu device|no vulkan device|DirectCompute is not available)\b");
+    static readonly Regex textureFailure=new Regex(@"^(?:error (?<fault>[A-Za-z]+) [0-9]{1,19} |GameData\+Failure: (?<fault>[A-Za-z]+) )");
+    static readonly Regex textureTool=new Regex(
+        @"^(?<tool>texconv\.exe|waifu2x-ncnn-vulkan\.exe)(?: (?<code>vk|0x[0-9A-Fa-f]{8}|[0-9]{1,10}|\(Win32 [0-9]{1,5}\)))?(?=$|[ ,:])(?<retry>, once more| retry failed)?");
+    // Only framework exceptions and the texture worker's own declared methods.
+    // No dynamic type resolution, assembly loading or symbol lookup from log text.
+    static class TextureNames
+    {
+        internal static readonly HashSet<string> Exceptions=new HashSet<string>(
+            new[]{typeof(Exception).Assembly,typeof(System.ComponentModel.Win32Exception).Assembly,typeof(Bitmap).Assembly}
+            .SelectMany(a=>a.GetExportedTypes()).Where(t=>typeof(Exception).IsAssignableFrom(t)).Select(t=>t.FullName),StringComparer.Ordinal);
+        internal static readonly HashSet<string> Methods=new HashSet<string>(
+            new[]{typeof(HdTextures),typeof(GameData),typeof(GameData.Source)}
+            .SelectMany(t=>t.GetMethods(System.Reflection.BindingFlags.DeclaredOnly|System.Reflection.BindingFlags.Public|
+                                      System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Instance))
+            .Where(f=>Regex.IsMatch(f.Name,@"^[A-Za-z_][A-Za-z0-9_]*$")).Select(f=>f.DeclaringType.FullName+"."+f.Name),StringComparer.Ordinal);
+    }
+    internal static string TextureDetails(Exception cause)
+    {
+        if(cause is AggregateException) cause=cause.GetBaseException();
+        string name=cause.GetType().FullName;
+        var text=new StringBuilder("\nexception ");
+        if(TextureNames.Exceptions.Contains(name)) text.Append(name).Append(" ");
+        text.Append("HResult=0x").Append(cause.HResult.ToString("X8",CultureInfo.InvariantCulture));
+        var frames=new System.Diagnostics.StackTrace(cause,false).GetFrames();
+        if(frames!=null) foreach(var frame in frames){
+            var method=frame.GetMethod();
+            if(method==null || method.DeclaringType==null) continue;
+            string at=method.DeclaringType.FullName+"."+method.Name;
+            if(TextureNames.Methods.Contains(at)) text.Append("\nat ").Append(at);
+        }
+        return text.ToString();
+    }
+    static void ExceptionLine(StringBuilder output,string line)
+    {
+        // Current records, plus the type and named frames available in older .NET traces.
+        var ex=Regex.Match(line,@"^exception (?:(?<type>System\.[A-Za-z0-9_.]+) )?HResult=(?<code>0x[0-9a-fA-F]{8})(?=$|\s)");
+        if(ex.Success){
+            string type=ex.Groups["type"].Value;
+            if(TextureNames.Exceptions.Contains(type)) output.Append(type).Append(" ");
+            output.Append("HResult=").AppendLine(ex.Groups["code"].Value);
+            return;
+        }
+        var old=Regex.Match(line,@"(?:^| ---> )(?<type>System\.[A-Za-z0-9_.]+)(?: \((?<code>0x[0-9a-fA-F]{8})\))?:");
+        if(old.Success && TextureNames.Exceptions.Contains(old.Groups["type"].Value)){
+            output.Append(old.Groups["type"].Value);
+            if(old.Groups["code"].Success) output.Append(" HResult=").Append(old.Groups["code"].Value);
+            output.AppendLine();
+        }
+        var frame=Regex.Match(line,@"^\s*(?:at|場所) (?<method>[A-Za-z0-9_.+]+)(?=$|\()");
+        if(frame.Success && TextureNames.Methods.Contains(frame.Groups["method"].Value)) output.Append("at ").AppendLine(frame.Groups["method"].Value);
+    }
+    static void ToolFailure(StringBuilder output,string tail,bool legacy)
+    {
+        // Old progress.txt only has the name. The old make.log also gives the reason.
+        var file=Regex.Match(tail,@"^(?<name>[A-Za-z0-9_./-]+)(?: \((?<reason>missing|mismatch)\)|: (?<bad>not the known file)(?: ---> .*)?)?$");
+        string name=file.Groups["name"].Value;
+        if(!file.Success || !HdTextures.KnownTool(name)) return;
+        string reason=file.Groups["reason"].Value;
+        if(file.Groups["bad"].Success) reason="mismatch";
+        else if(reason=="" && legacy) reason="missing";
+        output.Append("tool ").Append(name).AppendLine(reason==""?"":" "+reason);
+    }
+    static string TextureLog(string relative,string text)
+    {
+        var result=new StringBuilder();
+        bool trace=false;
+        foreach(string raw in text.TrimStart('\uFEFF').Split('\n')){
+            string line=raw.TrimEnd('\r');
+            DateTime when;
+            if(line.Length>19 && line[19]==' ' && DateTime.TryParseExact(line.Substring(0,19),"s",CultureInfo.InvariantCulture,DateTimeStyles.None,out when)){
+                line=line.Substring(20);
+                trace=false;
+            } else when=DateTime.MinValue;
+            int start=result.Length;
+            TextureLine(result,relative,line,ref trace);
+            if(result.Length>start && when!=DateTime.MinValue) result.Insert(start,when.ToString("s",CultureInfo.InvariantCulture)+" ");
+        }
+        return result.Length>0?result.ToString():"[no recognized texture diagnostics]\r\n";
+    }
+    static void TextureLine(StringBuilder output,string relative,string line,ref bool trace)
+    {
+        if(relative==textureUse){
+            if(Regex.IsMatch(line,@"^(off|none made|not used: (held back in this version|graphics memory ran short last time|[0-9]{1,7} MB of graphics memory for the game, [0-9]{1,7} wanted)|used: mod, [0-9]{1,5} parts, [0-9]{1,7} MB of graphics memory for the game)$"))
+                output.AppendLine(line);
+            else if(line.StartsWith("not used: ",StringComparison.Ordinal)) output.AppendLine("not used");
+            return;
+        }
+        if(relative==textureProgress){
+            if(Regex.IsMatch(line,@"^(ready [0-9]{1,5}|stopped [0-9]{1,5} [0-9]{1,5} (game|asked))$")) output.AppendLine(line);
+            var count=Regex.Match(line,@"^[0-9]{1,5} [0-9]{1,5} ");
+            if(count.Success) output.AppendLine("progress "+count.Value.TrimEnd());
+        }
+        var failure=textureFailure.Match(line);
+        if(failure.Success){
+            string fault=failure.Groups["fault"].Value;
+            trace=fault=="Other" || fault=="Write" || fault=="Read";
+            if(!Enum.IsDefined(typeof(GameData.Fault),fault)) return;
+            output.Append("error ").AppendLine(fault);
+            string tail=line.Substring(failure.Length);
+            bool legacy=line.StartsWith("GameData+",StringComparison.Ordinal);
+            if(fault=="Tools") ToolFailure(output,tail,legacy);
+            if(trace && legacy) ExceptionLine(output,tail);
+            if(fault!="ToolStart" && fault!="Card") return;
+            line=tail;
+        } else if(trace){
+            ExceptionLine(output,line);
+            return;
+        }
+        var tool=textureTool.Match(line);
+        if(tool.Success) output.AppendLine(tool.Value);
+        if(relative!=textureMake) return;
+        var lost=Regex.Match(line,@"^[0-9]{1,5} pictures left as they were:");
+        if(lost.Success) output.AppendLine(lost.Value.TrimEnd(':'));
+        foreach(Match vk in vulkanError.Matches(line)) output.AppendLine(vk.Value);
+        foreach(Match fixedText in fixedError.Matches(line)) output.AppendLine(fixedText.Value);
+        foreach(Match failed in texconvError.Matches(line))
+            output.Append("FAILED [").Append(failed.Groups["step"].Value).Append("] (").Append(failed.Groups["hex"].Value).AppendLine(")");
+    }
     // Everything there is, what is needed most first: report.txt, the last start with the MOD, the lines of co-op of those before, all
     // of those, and the recordings from the newest on. `recording`: only that one, with the last start.
     public static List<Part> Collect(string root,string game,string config,string note,string recording=null)
@@ -333,7 +476,8 @@ static class Support
             try { return start.Silent || !File.Exists(path)?"":CoopOnly(path,8<<20); } catch(IOException) { return ""; } catch(UnauthorizedAccessException) { return ""; }
         };
         var head=new StringBuilder("AC6VRMOD bug report  "+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+"\r\n\r\n");
-        head.AppendLine("Version  "+(Package.Installed(root)==""?"development folder":Package.Installed(root)));
+        string version=Package.Label(root);
+        head.AppendLine("Version  "+(version==""?"development folder":version));
         foreach(string name in new[]{"AC6VR.exe","offline/AC6VRBoot.dll","offline/addons/AC6VR.addon64"}){
             string path=Path.Combine(root,name.Replace('/','\\'));
             head.AppendLine("  "+(File.Exists(path)?Package.Digest(path):"missing")+"  "+name);
@@ -351,6 +495,15 @@ static class Support
         head.Append(Noted(last,"Noted    "));
         head.Append(ModSave.Report(Path.GetDirectoryName(config),Launcher.SaveBegan(Path.Combine(root,"AC6VR.new-save.txt"))));
         head.Append(Marks(coop(last)));
+        // The texture worker can fail before the first game session. Its logs stay beside
+        // the generated files, independently of the game log rotation. Use only these texts.
+        if(HdTextures.HoldDenied(Path.Combine(root,"offline"))) head.AppendLine("Textures Hold access denied (UnauthorizedAccessException)");
+        foreach(string relative in textureFiles){
+            string path=Path.Combine(root,relative);
+            if(!File.Exists(path)) continue;
+            int limit=relative==textureMake?64<<10:4096;
+            add(Session.Flat(relative),()=>TextureLog(relative,Tail(path,limit)));
+        }
         files(last,"");
         if(File.Exists(config)) add("GraphicsConfig.xml",()=>Tail(config,1<<20));
         // Whoever comes back into the lobby after a crash reports from the start after it: what the two PCs did together is in the one before.
@@ -441,9 +594,55 @@ static class Support
         return found;
     }
 
+    static void TestTextureLog(Action<bool,string> need)
+    {
+        const string secret=@"X:\PrivateName\mail@example.invalid 192.0.2.10 [U:1:5] \\server\PrivateName";
+        const string stamp="2026-12-29T03:04:05 ", empty="[no recognized texture diagnostics]\r\n";
+        Func<string,string> make=text=>TextureLog(textureMake,text), progress=text=>TextureLog(textureProgress,text);
+        need(vulkanNames.Distinct().Count()==34 && texconvSteps.Distinct().Count()==23,"bundled diagnostic names");
+        foreach(string name in vulkanNames){
+            string problem=name+" failed -1000069000";
+            need(make(stamp+secret+" "+problem+" 1 2 "+secret)==stamp+problem+"\r\n","Vulkan "+name);
+        }
+        need(make("vkCreateImage failed 76561190000000000 "+secret)=="vkCreateImage failed\r\n" &&
+             make("vkPrivateName failed -3 "+secret)==empty && make("vkCreateImage failedExtra "+secret)==empty,"unknown Vulkan fields");
+        foreach(string phrase in new[]{"invalid gpu device","no vulkan device","DirectCompute is not available"})
+            need(make("WARNING: "+phrase+", "+secret)==phrase+"\r\n","fixed tool phrase");
+        foreach(string step in texconvSteps){
+            string failure="FAILED ["+step+"] (80070005";
+            need(make(secret+" "+failure+") "+secret)==failure+")\r\n" &&
+                 make(failure+": "+secret+")")==failure+")\r\n","texconv "+step);
+        }
+        need(make("FAILED [PrivateName] (80070005)\nFAILED [compress] (ABCDEF012)\nFAILED [resize] (ABCDEF0) "+secret)==empty,"unknown texconv fields");
+        need(make(stamp+"3 pictures left as they were: "+secret)==stamp+"3 pictures left as they were\r\n" &&
+             make("2026-02-30T03:04:05 no vulkan device "+secret)=="no vulkan device\r\n" &&
+             make(stamp+secret)==empty && progress(stamp+"12 239 "+secret)==stamp+"progress 12 239\r\n","validated dates only");
+        foreach(string name in new[]{"waifu2x/waifu2x-ncnn-vulkan.exe","waifu2x/vcomp140.dll","waifu2x/models-upconv_7_photo/noise0_scale2.0x_model.bin","waifu2x/models-upconv_7_photo/noise0_scale2.0x_model.param","texconv.exe"}){
+            string output="error Tools\r\ntool "+name;
+            need(progress("error Tools 0 "+name)==output+"\r\n" &&
+                 make("GameData+Failure: Tools "+name)==output+" missing\r\n" &&
+                 make("GameData+Failure: Tools "+name+": not the known file ---> "+secret)==output+" mismatch\r\n","older tool diagnostics");
+            foreach(string reason in new[]{"missing","mismatch"})
+                need(progress("error Tools 0 "+name+" ("+reason+")\n"+secret)==output+" "+reason+"\r\n","known tool reason");
+            foreach(string wrong in new[]{secret+name,name+".bak",name+"/"+secret,name+" "+secret})
+                need(progress("error Tools 0 "+wrong)=="error Tools\r\n","reject private tool paths");
+        }
+        foreach(string kind in new[]{"Other","Write","Read"}){
+            string prefix="error "+kind+" 0 "+secret, error="error "+kind+"\r\n";
+            need(progress(prefix+"\nexception System.IO.IOException HResult=0x80070020 "+secret+
+                 "\nat HdTextures.Make("+secret+")\nat HdTextures.PrivateName()\nat System.IO.File.Open("+secret+")")==
+                 error+"System.IO.IOException HResult=0x80070020\r\nat HdTextures.Make\r\n","exception diagnostics "+kind);
+            need(make(stamp+"GameData+Failure: "+kind+" "+secret+" ---> System.UnauthorizedAccessException: "+secret+
+                 "\r\n   at GameData.Read("+secret+") in "+secret)==stamp+error+"System.UnauthorizedAccessException\r\nat GameData.Read\r\n","legacy exception "+kind);
+            need(make("GameData+Failure: "+kind+" "+secret+" ---> System.Runtime.InteropServices.COMException (0x80004005): "+secret)==
+                 error+"System.Runtime.InteropServices.COMException HResult=0x80004005\r\n","old COM error "+kind);
+            need(progress(prefix+"\nexception System.PrivateNameException HResult=0x800700201\nat HdTextures.MakePrivateName()")==error,"unknown exception "+kind);
+        }
+    }
     public static void Test()
     {
         Action<bool,string> need=delegate(bool ok,string what) { if(!ok) throw new Exception("Support: "+what); };
+        TestTextureLog(need);
         const string good="{\"tag_name\":\"AC6VR-0.9.01\",\"assets\":[{\"name\":\"AC6VR.exe\",\"size\":5,\"digest\":\"sha256:";
         string hash=new string('a',64), end="\",\"browser_download_url\":\"https://github.com/a/b/releases/download/AC6VR-0.9.01/AC6VR.exe\"}]}";
         need(Read(good+hash+end,"a/b").Version=="0.9.01","release");
@@ -491,6 +690,45 @@ static class Support
             File.WriteAllText(Path.Combine(game,"dxgi.dll"),"");
             File.WriteAllText(config+".ac6vr-original.hd","");
             need(Leftovers(game,config).Count==2,"leftovers");
+            // Texture creation can fail on a fresh install before a game log or a recording exists.
+            string tex=Path.Combine(root,"offline","hdtex");
+            Directory.CreateDirectory(tex);
+            string run=Path.Combine(root,"offline"), busyFile=Path.Combine(tex,"busy.lock");
+            string early=Path.Combine(tex,"progress.txt");
+            Directory.CreateDirectory(busyFile);
+            need(HdTextures.Hold(run)==null && HdTextures.HoldDenied(run),"simulate refused lock");
+            File.AppendAllText(Path.Combine(run,"hd-hold-denied.txt"),@"X:\PrivateName\mail@example.invalid");
+            Directory.Delete(busyFile);
+            File.WriteAllText(early,@"error ToolStart 0 texconv.exe (Win32 5) denied X:\private-test\user\texconv.exe");
+            string firstReport=Write(root,Collect(root,game,config,"before game"),false);
+            using(var archive=ZipFile.OpenRead(firstReport)){
+                using(var reader=new StreamReader(archive.GetEntry(Session.Flat(textureProgress)).Open()))
+                    need(reader.ReadToEnd()=="error ToolStart\r\ntexconv.exe (Win32 5)\r\n","progress only before the first game");
+                need(archive.GetEntry(Session.Flat(textureMake))==null,"absent make log");
+                using(var reader=new StreamReader(archive.GetEntry("report.txt").Open())){
+                    string report=reader.ReadToEnd();
+                    need(report.Split('\n').Count(l=>l.TrimEnd('\r')=="Textures Hold access denied (UnauthorizedAccessException)")==1 &&
+                         !report.Contains("PrivateName") && !report.Contains("example.invalid"),"one anonymous Hold error");
+                }
+            }
+            File.Delete(firstReport);
+            using(var held=HdTextures.Hold(run)){
+                need(held!=null && HdTextures.Hold(run)==null && !HdTextures.HoldDenied(run),"busy without access denial");
+                need(!Collect(root,game,config,"busy")[0].Text.Contains("Hold access denied"),"no obsolete Hold message");
+            }
+            string makePath=Path.Combine(tex,"make.log");
+            const string privateExample=@"X:\PrivateName\mail@example.invalid";
+            foreach(bool absent in new[]{true,false}){
+                HdTextures.Failed(run,new GameData.Failure(GameData.Fault.Tools,"texconv.exe",absent?null:new InvalidDataException(privateExample)));
+                need(TextureLog(textureProgress,File.ReadAllText(early))=="error Tools\r\ntool texconv.exe "+(absent?"missing":"mismatch")+"\r\n","tool reason at source");
+            }
+            foreach(GameData.Fault kind in new[]{GameData.Fault.Read,GameData.Fault.Write,GameData.Fault.Other}){
+                try { throw new IOException(privateExample,unchecked((int)0x80070020)); }
+                catch(IOException e) { HdTextures.Failed(run,new GameData.Failure(kind,privateExample,e)); }
+                string expected="error "+kind+"\r\nSystem.IO.IOException HResult=0x80070020\r\n";
+                need(TextureLog(textureProgress,File.ReadAllText(early))==expected &&
+                     TextureLog(textureMake,File.ReadAllText(makePath)).EndsWith(expected,StringComparison.Ordinal),"real exception "+kind);
+            }
             Directory.CreateDirectory(Path.Combine(root,"offline\\addons"));
             File.WriteAllText(Path.Combine(root,"offline\\addons\\AC6VR.log"),"path "+root+"\\offline user "+Environment.UserName);
             foreach(string name in new[]{"report-20261222-101010-7","report-20261223-000000-12","report-notes"}){
@@ -504,7 +742,29 @@ static class Support
             Directory.CreateDirectory(saves);
             File.WriteAllText(Path.Combine(saves,ModSave.Normal),"garage");
             File.WriteAllText(Path.Combine(root,"AC6VR.new-save.txt"),"2026-12-26 15:34\r\n");
+            const string personal=@"private-only@example.invalid \\server\Share\PrivateName 192.0.2.10 [U:1:5] C:\unusual\PrivateName\Desktop";
+            string progress="error Card 0 texconv.exe 0xC0000135 "+personal+"\r\n638000000000000000 0 0 0 0";
+            string made="discarded"+new string('x',70000)+"\r\n"+root+" "+personal+
+                "\r\n2026-01-01T12:34:56 waifu2x-ncnn-vulkan.exe vk, once more; it said: "+personal+" vkAllocateMemory failed -2"+
+                "\r\n2026-01-01T12:34:58 texconv.exe 3 retry failed\r\n"+personal+
+                "\r\n2026-01-01T12:34:58 GameData+Failure: ToolStart texconv.exe (Win32 5) "+personal+
+                "\r\n"+personal+" FAILED [compress] (80070005: "+personal+")\r\nvkCreateDevice failed -1000069000 "+personal;
+            const string cleanMade="2026-01-01T12:34:56 waifu2x-ncnn-vulkan.exe vk, once more\r\nvkAllocateMemory failed -2\r\n2026-01-01T12:34:58 texconv.exe 3 retry failed\r\n2026-01-01T12:34:58 error ToolStart\r\ntexconv.exe (Win32 5)\r\nFAILED [compress] (80070005)\r\nvkCreateDevice failed -1000069000\r\n";
+            File.WriteAllText(Path.Combine(tex,"progress.txt"),progress);
+            File.WriteAllText(Path.Combine(tex,"make.log"),made);
+            File.WriteAllText(Path.Combine(root,"offline","addons","hd-textures.log"),"2026-01-01T12:34:56 not used: "+personal);
+            File.WriteAllText(Path.Combine(tex,"other.txt"),"never include");
             var all=Collect(root,game,config,"test");
+            var expectedTexture=new Dictionary<string,string>{
+                {Session.Flat(textureMake),cleanMade},
+                {Session.Flat(textureProgress),"error Card\r\ntexconv.exe 0xC0000135\r\n"},
+                {Session.Flat(textureUse),"2026-01-01T12:34:56 not used\r\n"}};
+            foreach(var pair in expectedTexture) need(all.Single(p=>p.Name==pair.Key).Text==pair.Value,"texture diagnostics "+pair.Key);
+            need(TextureLog(textureProgress,"error Write 0 "+personal)=="error Write\r\n" &&
+                 TextureLog(textureProgress,"12 239 "+personal)=="progress 12 239\r\n" &&
+                 TextureLog(textureMake,"GameData+Failure: PrivateName "+personal).StartsWith("[no recognized") &&
+                 TextureLog(textureMake,"texconv.exe 76561190000000000 "+personal).IndexOf("7656119")<0 &&
+                 TextureLog(textureUse,"off\r\n")=="off\r\n","texture log allowlist");
             need(all[0].Text.Contains("Save     normal 6 bytes, made ") && all[0].Text.Contains("         MOD    none") && all[0].Text.Contains("began as a new one, 2026-12-26 15:34") && !all[0].Text.Contains("76561197960265735"),"the saves in the report: "+all[0].Text);
             File.WriteAllText(Path.Combine(root,"AC6VR.new-save.txt"),"2026-12-26 15:34 "+Environment.UserName);
             need(Launcher.SaveBegan(Path.Combine(root,"AC6VR.new-save.txt"))=="","only a date");
@@ -525,6 +785,8 @@ static class Support
             need(cut=="AC6VR_不具合の記録_20261223-000000.zip" && Line(newest,"zip.txt")==cut && File.Exists(names) && Packed(root,sinceThen)==cut && Packed(root,DateTime.Now.AddMinutes(1))==null &&
                  Pack(root,game,config,true).Count==0,"the zip of a game that ended");
             using(var a=ZipFile.OpenRead(Path.Combine(dir,cut))){
+                foreach(var pair in expectedTexture) using(var rd=new StreamReader(a.GetEntry(pair.Key).Open()))
+                    need(rd.ReadToEnd()==pair.Value,"in-game report texture privacy "+pair.Key);
                 need(a.Entries.Count(e=>e.FullName.EndsWith(".jpg"))==5 && !a.Entries.Any(e=>e.FullName.StartsWith("report-20261222")) && !a.Entries.Any(e=>e.FullName.EndsWith("names.txt") || e.FullName.EndsWith("status.txt")),"pictures of the zip");
                 foreach(var e in a.Entries) using(var r=new StreamReader(e.Open())){
                     string text=r.ReadToEnd();
@@ -598,6 +860,9 @@ static class Support
             }
             File.AppendAllText(Path.Combine(kept,"me3.log"),secret);
             File.AppendAllText(config,secret);
+            File.AppendAllText(Path.Combine(tex,"progress.txt"),"\r\n"+secret);
+            File.AppendAllText(Path.Combine(tex,"make.log"),secret);
+            File.AppendAllText(Path.Combine(root,"offline","addons","hd-textures.log"),secret);
             foreach(string one in Recordings(root)) File.AppendAllText(Path.Combine(one,"session.tsv"),secret);
             var whole=Collect(root,game,config,secret);
             string everything=Write(root,whole,true);
@@ -607,9 +872,12 @@ static class Support
                     string all_=e.FullName+"\n"+r.ReadToEnd();
                     foreach(string hidden in new[]{Environment.UserName,Environment.MachineName,root,dir,"Someone","Hanako","7656119","U:1:5","STEAM_0","987654","テスト僚機","someone else"})
                         need(hidden.Length<3 || all_.IndexOf(hidden,StringComparison.OrdinalIgnoreCase)<0 && all_.IndexOf(hidden.Replace('\\','/'),StringComparison.OrdinalIgnoreCase)<0,"private: "+Array.IndexOf(Session.Files,e.FullName)+" in "+e.FullName);
-                    if(!e.FullName.EndsWith(".jpg") && !e.FullName.EndsWith("me3.log")) need(all_.Contains("<player-"),"was the name there at all, in "+e.FullName);
+                    if(expectedTexture.ContainsKey(e.FullName))
+                        need(all_==e.FullName+"\n"+expectedTexture[e.FullName],"launcher report texture privacy "+e.FullName);
+                    else if(!e.FullName.EndsWith(".jpg") && !e.FullName.EndsWith("me3.log")) need(all_.Contains("<player-"),"was the name there at all, in "+e.FullName);
                 }
             }
+            need(File.ReadAllText(Path.Combine(tex,"make.log")).StartsWith(made) && File.ReadAllText(Path.Combine(tex,"progress.txt")).StartsWith(progress),"keep local logs");
             File.Delete(everything);
             // It is never larger than it may be. The logs go first, then the newest pictures, and report.txt tells what is missing.
             var dice=new Random(163);

@@ -176,7 +176,8 @@ static class HdTextures
     // ---- making them
     // AC6VR.exe --hd-make   makes what is missing, with the least important process priority, and says how far it is in
     //                       hdtex/progress.txt: "<done> <all> <name>", at the end "ready <all>", "stopped <done> <all> asked|game"
-    //                       or "error <GameData.Fault> <bytes needed> <file>"; a second line with times, for the time left
+    //                       or "error <GameData.Fault> <bytes needed> <file>". Timing on line two while running,
+    //                       typed diagnostics after an error. Exit 5 if Hold cannot even save its denial marker.
     // AC6VR.exe --hd-remove deletes everything made. A file hdtex/stop.txt ends a run within a second; the next one goes on from there.
     //
     // The parts the own AC wore last come first (Worn), so a run of a minute or two already helps. AC6VR_HD_PARTS=worn
@@ -201,6 +202,11 @@ static class HdTextures
         {"waifu2x/models-upconv_7_photo/noise0_scale2.0x_model.bin","fbfc8d57e4333748c9c6db2ec4d5454c98cd1c6aa53289f2989c3bdb4e84b673"},
         {"waifu2x/models-upconv_7_photo/noise0_scale2.0x_model.param","66da0db6342450b9c9c5dd1a05d20245bec4dca7878b8b57ca7bcfc5be1807c9"},
         {"texconv.exe","dcfdec10244e02cf5037fba089c55fb7e1326b1c8181742d77d15fa5cb5eef06"}};
+    internal static bool KnownTool(string name)
+    {
+        for(int i=0;i<Known.GetLength(0);++i) if(name==Known[i,0]) return true;
+        return false;
+    }
     static void Check(string bin)
     {
         using(var sha=System.Security.Cryptography.SHA256.Create()) for(int i=0;i<Known.GetLength(0);++i){
@@ -1028,6 +1034,17 @@ static class HdTextures
         asked=now;
         if(Playing()) throw new Stopped(true);
     }
+    // This log is optional. A reader, a locked directory or a full disk must not turn
+    // a GPU retry into a write failure or discard an already completed batch.
+    static void AppendMake(string folder,string text)
+    {
+        try { File.AppendAllText(Path.Combine(folder,"make.log"),DateTime.Now.ToString("s")+" "+text+"\r\n"); }
+        catch(IOException) {} catch(UnauthorizedAccessException) {}
+    }
+    static void PicturesLeft(string folder,int lost,string first,string last)
+    {
+        AppendMake(folder,lost+" pictures left as they were: "+first+" to "+last);
+    }
     // A program that ends badly gets a second chance: waifu2x has crashed once in many runs (0xC0000005) and went through the next time.
     // gentler: other arguments for the second time, for a card with little free memory. Once the card has said that it was that,
     // they are used from then on.
@@ -1038,21 +1055,28 @@ static class HdTextures
         catch(GameData.Failure e){
             if(e.Why!=GameData.Fault.Card) throw;
             string all=File.ReadAllText(log).Trim(), end=all.Substring(Math.Max(0,all.Length-300)).Replace("\r"," ").Replace("\n"," ");
-            File.AppendAllText(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(log)),"make.log"),DateTime.Now.ToString("s")+" "+e.At+", once more; it said: "+end+"\r\n");
+            AppendMake(Path.GetDirectoryName(Path.GetDirectoryName(log)),e.At+", once more; it said: "+end);
             for(int i=0;i<4;++i){ System.Threading.Thread.Sleep(250);Ask(); }
             gentle|=gentler!=null && Lost(all);
-            Once(exe,gentler??arguments,log);
+            Once(exe,gentler??arguments,log,true);
         }
     }
     // waifu2x says on its way that the card refused something, writes a broken picture and ends as if all were well.
     static bool Lost(string said) { return System.Text.RegularExpressions.Regex.IsMatch(said,"vk(AllocateMemory|CreateBuffer|CreateImage|QueueSubmit|WaitForFences|MapMemory|BindBufferMemory) failed"); }
     [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
-    static void Once(string exe,string arguments,string log)
+    static Process StartTool(ProcessStartInfo info)
+    {
+        try { return Process.Start(info); }
+        catch(System.ComponentModel.Win32Exception e) {
+            throw new GameData.Failure(GameData.Fault.ToolStart,Path.GetFileName(info.FileName)+" (Win32 "+e.NativeErrorCode+") "+e.Message,e);
+        }
+    }
+    static void Once(string exe,string arguments,string log,bool retry=false)
     {
         var info=new ProcessStartInfo(exe,arguments){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
         // texconv needs vcomp140.dll. A PC without it has the one beside waifu2x.
         info.EnvironmentVariables["PATH"]=Path.Combine(Path.GetDirectoryName(exe),"waifu2x")+";"+info.EnvironmentVariables["PATH"];
-        using(var p=Process.Start(info)){
+        using(var p=StartTool(info)){
             var lines=new StringBuilder();
             DataReceivedEventHandler take=(s,e)=>{ if(e.Data!=null) lock(lines) lines.AppendLine(e.Data); };
             p.OutputDataReceived+=take;p.ErrorDataReceived+=take;
@@ -1067,7 +1091,12 @@ static class HdTextures
             if(p.ExitCode==0 && !lost) return;
             string drive=Path.GetPathRoot(Path.GetFullPath(log)), what=Path.GetFileName(exe)+" "+(lost?"vk":p.ExitCode<0?"0x"+p.ExitCode.ToString("X8"):p.ExitCode.ToString());
             if(new DriveInfo(drive).AvailableFreeSpace<64L<<20) throw new GameData.Failure(GameData.Fault.Room,drive,new IOException(what),Work);
-            throw new GameData.Failure(GameData.Fault.Card,what);      // both programs draw on the card
+            // The work directory is removed on exit. Preserve the final diagnostic as well as the first.
+            if(retry){
+                string text=said.Trim();
+                AppendMake(Path.GetDirectoryName(Path.GetDirectoryName(log)),what+" retry failed\r\n"+text.Substring(Math.Max(0,text.Length-4096)));
+            }
+            throw new GameData.Failure(GameData.Fault.Card,what);
         }
     }
     static void Fresh(string folder)
@@ -1079,6 +1108,21 @@ static class HdTextures
     static void Say(string run,string text)
     {
         try { File.WriteAllText(Path.Combine(Folder(run),"progress.txt"),text+"\n"+clock,new UTF8Encoding(false)); } catch(IOException) {} catch(UnauthorizedAccessException) {}
+    }
+    // Keep the launcher's first line compatible. Put diagnostics in both files:
+    // progress survives a locked make.log, make.log survives the next attempt.
+    internal static void Failed(string run,GameData.Failure f)
+    {
+        string at=f.At.Replace("\r"," ").Replace("\n"," "), detail="";
+        if(f.Why==GameData.Fault.Tools && KnownTool(f.At)){
+            if(f.InnerException==null) at+=" (missing)";
+            else if(f.InnerException is InvalidDataException) at+=" (mismatch)";
+        }
+        if(f.Why==GameData.Fault.Other || f.Why==GameData.Fault.Write || f.Why==GameData.Fault.Read)
+            detail=Support.TextureDetails(f.InnerException??f);
+        string prefix="error "+f.Why+" "+f.Need+" ";
+        Say(run,prefix+at+detail);
+        AppendMake(Folder(run),detail!=""?prefix+detail:f.Why==GameData.Fault.Tools?prefix+at:f.ToString());
     }
     sealed class Part { public string Name, Source;public byte[] Plain;public int Length;public List<Pack> Packs; }
     // ---- for the launcher's window. Look costs a few milliseconds and may be asked every second.
@@ -1131,7 +1175,12 @@ static class HdTextures
         long room=RoomKept();
         s.Small=room>0 && room<Needed(run);
         s.Few=room>=Bare+OneAc && room<Bare+8*OneAc;
-        s.Busy=Making(run);
+        LockState state=LockOf(run);
+        if(state==LockState.Denied){
+            s.Ended=End.Failed;s.Failed=new GameData.Failure(GameData.Fault.Write,"hdtex");
+            return s;
+        }
+        s.Busy=state==LockState.Busy;
         string[] lines={};
         try { lines=File.ReadAllLines(Path.Combine(folder,"progress.txt")); } catch(IOException) {}
         if(lines.Length==0) return s;
@@ -1169,20 +1218,46 @@ static class HdTextures
         return new GameData.Failure(GameData.Fault.Other,e.Message,e);
     }
     // One making at a time: the lock is held as long as the program that makes them lives, however it ends.
-    static FileStream Hold(string run)
+    // The maker is a separate process. hdtex itself may be unwritable. Never
+    // overwrite the other maker's progress or include any marker contents in a report.
+    // If even offline is read-only, pass this one condition back to the live
+    // launcher via the child exit code. The file normally survives a restart.
+    const int DeniedExit=5;
+    static volatile string deniedHere;
+    static string Denial(string run) { return Path.Combine(run,"hd-hold-denied.txt"); }
+    internal static bool HoldDenied(string run) { return LockOf(run)==LockState.Denied; }
+    static void Denial(string run,bool denied)
     {
-        try { return new FileStream(Path.Combine(Folder(run),"busy.lock"),FileMode.Create,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose); }
-        catch(IOException) { return null; }
-        catch(UnauthorizedAccessException) { return null; }
+        if(deniedHere==run) deniedHere=null;
+        try {
+            if(denied) File.WriteAllText(Denial(run),"Hold access denied\r\n");
+            else if(File.Exists(Denial(run))) File.Delete(Denial(run));
+        } catch(IOException) { if(denied) deniedHere=run; }
+        catch(UnauthorizedAccessException) { if(denied) deniedHere=run; }
     }
-    static bool Making(string run)
+    internal static FileStream Hold(string run)
+    {
+        try {
+            Directory.CreateDirectory(Folder(run));
+            var busy=new FileStream(Path.Combine(Folder(run),"busy.lock"),FileMode.Create,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose);
+            Denial(run,false);
+            return busy;
+        }
+        catch(IOException) { return null; }
+        catch(UnauthorizedAccessException) { Denial(run,true);return null; }
+    }
+    enum LockState { Free, Busy, Denied }
+    static LockState LockOf(string run,bool history=true)
     {
         string file=Path.Combine(Folder(run),"busy.lock");
-        if(!File.Exists(file)) return false;
-        try { using(new FileStream(file,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) return false; }
-        catch(FileNotFoundException) { return false; }
-        catch(IOException) { return true; }
-        catch(UnauthorizedAccessException) { return true; }
+        if(File.Exists(file)){
+            try { using(new FileStream(file,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) {} }
+            catch(FileNotFoundException) {}
+            catch(UnauthorizedAccessException) { return LockState.Denied; }
+            catch(IOException) { return LockState.Busy; }
+        }
+        // A real owner takes precedence over a marker that could not be cleared.
+        return history && (deniedHere==run || File.Exists(Denial(run)))?LockState.Denied:LockState.Free;
     }
     // Starts the making beside the window. all: every part; otherwise only those of the AC worn last.
     public static void Begin(string exe,string run,bool all)
@@ -1190,11 +1265,17 @@ static class HdTextures
         if(HeldBack) return;
         var info=new ProcessStartInfo(exe,"--hd-make"){UseShellExecute=false,CreateNoWindow=true};
         info.EnvironmentVariables["AC6VR_HD_PARTS"]=all?"":"worn";
-        using(Process.Start(info)) {}
+        var worker=Process.Start(info);
+        if(deniedHere==run) deniedHere=null;
+        worker.Exited+=delegate {
+            try { if(worker.ExitCode==DeniedExit) deniedHere=run; }
+            finally { worker.Dispose(); }
+        };
+        worker.EnableRaisingEvents=true;
     }
     public static void Halt(string run)
     {
-        if(Making(run)) File.WriteAllText(Path.Combine(Folder(run),"stop.txt"),"");
+        if(LockOf(run)==LockState.Busy) File.WriteAllText(Path.Combine(Folder(run),"stop.txt"),"");
     }
     // only (AC6VR_HD_PARTS): "worn", or names separated by commas, such as hd_m_1080.partsbnd.dcx; nothing: every part.
     public static int Make(string game,string run,string only)
@@ -1206,14 +1287,13 @@ static class HdTextures
         Func<Exception,GameData.Failure> blame=null, reading=e=>GameData.Reading(e,game), writing=e=>Blame(e,parts,wanted);
         clock="";gentle=false;
         SetErrorMode(0x8003);               // for the two programs as well: a crash or a missing DLL must not wait for a click in a window of Windows
-        Directory.CreateDirectory(folder);
         FileStream busy=Hold(run);
-        if(busy==null) return 1;            // another one is at it; its progress stays as it is
+        if(busy==null) return deniedHere==run?DeniedExit:1;
         stop=Path.Combine(folder,"stop.txt");
-        File.Delete(stop);
         string[] names={};
         try {
             blame=writing;
+            File.Delete(stop);
             Check(bin);
             if(Playing()) throw new Stopped(true);
             Process.GetCurrentProcess().PriorityClass=ProcessPriorityClass.Idle; // the tools inherit it
@@ -1317,26 +1397,25 @@ static class HdTextures
                 }
                 clock=begun+" "+before+" "+DateTime.UtcNow.Ticks+" "+ready+" "+whole+"\n";
                 int lost=pictures.FindAll(p=>p.Top==null).Count;
-                if(lost>0) File.AppendAllText(Path.Combine(folder,"make.log"),lost+" pictures left as they were: "+batch[0].Name+" to "+batch[batch.Count-1].Name+"\r\n");
+                if(lost>0) PicturesLeft(folder,lost,batch[0].Name,batch[batch.Count-1].Name);
             }
             Say(run,"ready "+names.Length);
             return 0;
         } catch(Stopped e) { Say(run,"stopped "+done+" "+names.Length+(e.ByGame?" game":" asked"));return 6; }
         catch(Exception e){
-            GameData.Failure f=blame(e);
-            Say(run,"error "+f.Why+" "+f.Need+" "+f.At.Replace("\r"," ").Replace("\n"," "));
-            try { File.AppendAllText(Path.Combine(folder,"make.log"),DateTime.Now.ToString("s")+" "+f+"\r\n"); } catch(IOException) {}
+            Failed(run,blame(e));
             return 1;
         } finally {
-            try { if(Directory.Exists(work)) Directory.Delete(work,true); } catch(IOException) {}
-            try { File.Delete(stop); } catch(IOException) {}
+            try { if(Directory.Exists(work)) Directory.Delete(work,true); } catch(IOException) {} catch(UnauthorizedAccessException) {}
+            try { File.Delete(stop); } catch(IOException) {} catch(UnauthorizedAccessException) {}
             busy.Dispose();
         }
     }
     // Everything made here goes; the two tools stay.
     public static int Remove(string run)
     {
-        if(Playing() || Making(run)) return 1;
+        if(Playing() || LockOf(run,false)!=LockState.Free) return 1;
+        Denial(run,false);
         Use(run,false);
         foreach(string file in new[]{Made(run),Sources(run),Plain(run),Ran(run),Path.Combine(Folder(run),"progress.txt"),Path.Combine(Folder(run),"make.log"),Path.Combine(run,"offline-hd.me3")})
             if(File.Exists(file)) File.Delete(file);
@@ -1416,8 +1495,24 @@ static class HdTextures
             string told=File.ReadAllText(Path.Combine(root,"make.log"));
             if(!File.Exists(mark) || !told.Contains("cmd.exe 5, once more; it said: a word")) throw new Exception("HD textures: no second chance: "+told);
             bool failed=false;
-            try { Run(cmd,"/c exit 7",log); } catch(GameData.Failure e) { failed=e.Why==GameData.Fault.Card && e.At=="cmd.exe 7"; }
-            if(!failed) throw new Exception("HD textures: a program that fails twice");
+            try { Run(cmd,"/c exit 7",log,"/c echo last diagnostic & exit 7"); } catch(GameData.Failure e) { failed=e.Why==GameData.Fault.Card && e.At=="cmd.exe 7"; }
+            if(!failed || !File.ReadAllText(Path.Combine(root,"make.log")).Contains("retry failed\r\nlast diagnostic"))
+                throw new Exception("HD textures: final error was lost");
+            failed=false;
+            using(new FileStream(Path.Combine(root,"make.log"),FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+                Run(cmd,"/c exit 5",log,"/c echo second chance");
+                if(File.ReadAllText(log).Trim()!="second chance") throw new Exception("HD textures: locked log prevented retry");
+                try { Run(cmd,"/c exit 7",log,"/c echo second attempt & exit 9"); }
+                catch(GameData.Failure e) { failed=e.Why==GameData.Fault.Card && e.At=="cmd.exe 9"; }
+                if(!failed || File.ReadAllText(log).Trim()!="second attempt") throw new Exception("HD textures: locked log hid card error");
+                PicturesLeft(root,3,"private-1","private-2");
+            }
+            Directory.CreateDirectory(Path.Combine(work,"make.log")); // write access denied
+            PicturesLeft(work,3,"private-1","private-2");
+            failed=false;
+            try { Run(Path.Combine(work,"absent.exe"),"",log); }
+            catch(GameData.Failure e) { failed=e.Why==GameData.Fault.ToolStart && e.At.StartsWith("absent.exe (Win32 "); }
+            if(!failed) throw new Exception("HD textures: no program name or start error");
             try { failed=false;Run(cmd,"/c exit -1073741515",log); } catch(GameData.Failure e) { failed=e.At=="cmd.exe 0xC0000135"; }
             if(!failed) throw new Exception("HD textures: the number of a missing DLL");
             // the card ran short: told in words only. Smaller pieces the second time, and from then on
@@ -1483,9 +1578,28 @@ static class HdTextures
         using(var busy=Hold(run)){
             s=Look(run);
             if(busy==null || Hold(run)!=null || !s.Busy || s.Done!=4 || s.All!=9 || s.Ended!=End.None || s.Left<190 || s.Left>200 || Remove(run)!=1 || Count(run)!=1) throw new Exception("HD textures: two at a time");
+            if(HoldDenied(run) || !Look(run).Busy) throw new Exception("HD textures: contention mistaken for access denial");
             Halt(run);
             if(!File.Exists(Path.Combine(Folder(run),"stop.txt"))) throw new Exception("HD textures: no stop");
         }
+        string lockFile=Path.Combine(Folder(run),"busy.lock");
+        File.WriteAllText(lockFile,"private-test-name");
+        File.SetAttributes(lockFile,FileAttributes.ReadOnly);
+        try {
+            s=Look(run);
+            if(s.Busy || s.Ended!=End.Failed || s.Failed.Why!=GameData.Fault.Write || !HoldDenied(run) || Remove(run)!=1)
+                throw new Exception("HD textures: a read-only lock is not another worker");
+        } finally { File.SetAttributes(lockFile,FileAttributes.Normal);File.Delete(lockFile); }
+        Directory.CreateDirectory(lockFile);
+        Directory.CreateDirectory(Denial(run));
+        if(Hold(run)!=null || !HoldDenied(run) || deniedHere!=run) throw new Exception("HD textures: marker also denied");
+        Directory.Delete(Denial(run));
+        if(Hold(run)!=null || !HoldDenied(run)) throw new Exception("HD textures: access denied went missing");
+        s=Look(run);
+        if(s.Busy || s.Ended!=End.Failed || s.Failed.Why!=GameData.Fault.Write || s.Failed.At!="hdtex")
+            throw new Exception("HD textures: access denied shown as another worker");
+        Directory.Delete(lockFile);
+        using(var busy=Hold(run)) if(busy==null || HoldDenied(run) || !Look(run).Busy) throw new Exception("HD textures: stale access denial");
         File.WriteAllText(progress,"error Room 1258291200 S:\\a b\\parts\n");
         s=Look(run);
         if(s.Busy || s.Ended!=End.Failed || s.Failed.Why!=GameData.Fault.Room || s.Failed.At!="S:\\a b\\parts" || !GameData.Words(s.Failed,false).Contains("1,201 MB")) throw new Exception("HD textures: the reason of a failure");
