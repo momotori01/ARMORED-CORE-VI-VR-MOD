@@ -82,6 +82,11 @@ class Player {
     std::mutex guard;
     Engine engine;
     soundgate::Gate gate;
+    // Friend impacts also work outside the cabin. They run on the presentation
+    // clock, independent of the clocks of the cockpit and its spark effects.
+    soundgate::Gate kickGate;
+    bool kickKnown{};
+    uint32_t kickPlaying{};
     std::array<Gap, CockpitSparkMounts::sites.size() + 3> gaps{};  // and one for the switches that fall, one for each hand that works one
     bool known{};
     int64_t rests{};     // until then no other of the second
@@ -180,6 +185,48 @@ public:
             gate.gone(g.playing);
             g.playing = 0;
         }
+    }
+    // The AC's heavy metal clunk, just ahead and below the listener. Keep it
+    // close as the pilot boosts past. A separate emitter leaves the switches alone.
+    Said kickFrame(uint64_t nowMs, bool active, bool hit, bool own) {
+        const std::lock_guard lock(guard);
+        constexpr uint64_t object = 0xAC6'0000'5B00ull;
+        Said out;
+        if (!active && !kickPlaying) { kickKnown = false; return out; }
+        if (active && kickKnown && !hit && !kickPlaying) return out;
+        if (!engine.usable() || !engine.initialized()) {
+            kickKnown = false;
+            kickPlaying = 0;
+            if (hit) out.what = Said::NoEngine;
+            return out;
+        }
+        if (kickPlaying) {
+            kickGate.watch(engine, nowMs);
+            if (!engine.eventOf(kickPlaying)) kickPlaying = 0;
+        }
+        if (!active) { kickKnown = false; return out; }
+        if (!kickKnown) kickKnown = engine.registerObject(object, "AC6VR kick") == 1;
+        if (!hit && !kickPlaying) return out;
+        constexpr Head head{{1,0,0}, {0,1,0}, {0,0,1}, {}};
+        if (!kickKnown || !listen(object, out.ears) ||
+            !(put(object, {0,-.35f,1}, kNear, head, out.ears, out.way) > 0)) {
+            kickKnown = false;
+            if (hit) out.what = Said::NoPlace;
+            return out;
+        }
+        if (!hit) return out;
+        const auto& clunk = ownsound::kTakes[ownsound::Fall];
+        out.event = own ? ownsound::id('e', ownsound::Fall) : kFall.event;
+        auto t = kickGate.post(engine, {soundgate::Kind::Kick, own, out.event, object, own ? 1.f : kFall.gain,
+                                        own ? clunk.ms : 0, 0, own ? clunk.decibels : 0}, nowMs);
+        if (own && t.what == soundgate::Told::Refused) {
+            out.event = kFall.event;
+            t = kickGate.post(engine, {soundgate::Kind::Kick, false, out.event, object, kFall.gain}, nowMs);
+        }
+        out.playing = t.playing;
+        if (t.playing) kickPlaying = t.playing;
+        out.what = t.playing ? Said::Started : t.held() ? Said::Resting : Said::Refused;
+        return out;
     }
     Said fall(int64_t now, const Head& head, bool own = false) {
         const std::lock_guard lock(guard);

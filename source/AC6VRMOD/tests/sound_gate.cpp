@@ -153,6 +153,40 @@ int main(int argc, char** argv) {
         {Gate gate; CHECK(gate.post(engine, Ask{kind, own, 5, 9, most}, 900'000).playing && gate.post(engine, Ask{kind, own, 5, 9, most}, 1000).playing);}
     }
 
+    // The strike has its own emitter. Neither an unseen cockpit nor the
+    // shutdown switches consume a contact or share the limiter with it.
+    for (bool own : {false, true}) {
+        fake::clear();
+        spark::Player p{engine};
+        CHECK(!p.kickFrame(900, false, true, own).playing && fake::posts.empty());
+        CHECK(!p.kickFrame(1000, true, false, own).playing && fake::posts.empty());
+        const auto s = p.kickFrame(1050, true, true, own);
+        CHECK(s.playing && s.way.y < 0 && s.way.z > .8f && fake::posts.size() == 1);
+        CHECK(fake::lines.back().kind == Kind::Kick && fake::posts.back().event ==
+              (own ? ownsound::id('e', ownsound::Fall) : spark::kFall.event));
+        CHECK(!p.kickFrame(1110, true, false, own).playing && fake::posts.size() == 1);
+        CHECK(!p.kickFrame(1120, true, true, own).playing && fake::posts.size() == 1);
+        const spark::Head seated{{1,0,0}, {0,1,0}, {0,0,1}, {0,1,0}};
+        p.frame(1130'000'000, true, seated);
+        CHECK(p.fall(1140'000'000, seated, own).playing && fake::posts[1].object != fake::posts[0].object);
+        fake::posts[0].on = false;
+        CHECK(p.kickFrame(2200, true, true, own).playing && fake::posts.size() == 3);
+        CHECK(!p.kickFrame(3900, false, false, own).playing && !fake::posts[2].on);
+    }
+    fake::clear();
+    {
+        auto refused = engine;
+        refused.post = [](uint32_t e, uint64_t o, uint32_t, void*, void*, uint32_t, void*, uint32_t) {
+            return e == spark::kFall.event ? fake::post(e, o, 0, nullptr, nullptr, 0, nullptr, 0) : 0u;
+        };
+        spark::Player p{refused};
+        CHECK(p.kickFrame(1200, true, true, true).playing && fake::posts.size() == 1 && fake::posts[0].event == spark::kFall.event);
+        refused.ears = [](uint64_t, spark::Place&) { return 0; };
+        spark::Player absent{refused};
+        CHECK(!absent.kickFrame(1300, true, true, false).playing && fake::posts.size() == 1);
+    }
+    std::puts("kick audio: position, independent limiter, game fallback and missing listener OK");
+
     // Through the players. A broken loudness under a finger, a click with every picture, and what a hand may do at once.
     const spark::Head head{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 1.05f, -.28f}};
     constexpr int64_t ms = 1'000'000;

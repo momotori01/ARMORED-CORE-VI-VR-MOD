@@ -216,6 +216,54 @@ void borders(){
     hit[ff::off::Hit_Kind]=0;hit[ff::off::Hit_Direct]=1;CHECK(!ff::Shell::shows(&chr,hit.data()));
 }
 // The switch goes back by itself; the warnings on their own.
+void kickSound(){
+    static FireWorld w;
+    static ff::KickCue cue;
+    static uint64_t t=1000;
+    static unsigned shown=0;
+    const auto mate=w.friendAt({0,0,8});
+    constexpr uintptr_t hit=0x7FF4D0000000ull;
+    w.block(hit,0x2B0);
+    ff::Shell shell;
+    CHECK(shell.attach(w,mate,+[](void*,void* by,void* info){
+        cue.observe(w,uintptr_t(by),uintptr_t(info),t);
+        ++shown;
+    }));
+    const auto part=mate+0x80000;
+    const auto receive=reinterpret_cast<ff::Shell::Hit*>(w.peek<uint64_t>(part))[7];
+    const auto contact=[&](uintptr_t by,int row){
+        w.poke<int32_t>(hit+0x68,row);
+        const auto before=shown;
+        receive(reinterpret_cast<void*>(part),reinterpret_cast<void*>(by),reinterpret_cast<void*>(hit));
+        CHECK(shown==before+1 && w.peek<int32_t>(hit+0x68)==row);
+    };
+    CHECK(!cue.take(t,true));                         // missed
+    for(int row:{712,732,752,772}){
+        contact(mate,row);                           // somebody else's kick
+        contact(World::me,row+4);                    // secondary, zero damage
+        contact(World::me,10500000);                 // gunfire
+        contact(World::me,20100100);                 // another melee weapon
+        CHECK(!cue.take(t,true));
+        contact(World::me,row);
+        CHECK(cue.take(t+8,true) && !cue.take(t+8,true));
+        t+=70;
+        contact(World::me,row);
+        CHECK(!cue.take(t,true));
+        t+=1400;
+    }
+    cue.observe(w,World::me,0,t);
+    cue.observe(w,World::me,hit+0x900,t);
+    CHECK(!cue.take(t,true));
+    contact(World::me,712);
+    CHECK(!cue.take(t,false) && !cue.take(t+5,true)); // loading consumes it
+    t+=1200;
+    contact(World::me,712);
+    CHECK(!cue.take(t+201,true));                    // paused too long
+    CHECK(w.ap(mate)==9000 && !w.strain(mate) && w.took.empty());
+    shell.release(w);
+    std::puts("kick: four leg types, only local contacts, duplicates and stale hits silent, AP and strain unchanged");
+}
+
 void rules(){
     allylock::Board b;allylock::Keeper k;
     using Now=allylock::Keeper::Now;const Now fly{5,true,true,false};
@@ -233,7 +281,7 @@ void rules(){
 }  // namespace
 
 int main(){
-    rules();borders();two();three();refused();
+    rules();borders();kickSound();two();three();refused();
     std::puts("friendly fire: hits by the one who is hit, lock and missiles with the switch, warnings, rounds, wrecks, leaving ok");
     return 0;
 }

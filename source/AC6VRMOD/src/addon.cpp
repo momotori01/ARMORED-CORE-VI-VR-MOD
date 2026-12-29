@@ -103,6 +103,7 @@
 #include "cinema_view.hpp"
 #include "world_ends.hpp"
 #include "sound_level.hpp"
+#include "cabin_spark_sound.hpp"
 #include "hmd_record.hpp"
 #include "own_head.hpp"
 #include "pause_page.hpp"
@@ -2014,6 +2015,14 @@ void flySquad(const scene::Reading& seen,uint64_t now){
     static uint64_t logged=0;
     const bool say=now-logged>(alone==L'0'?5000u:1000u);
     if(say) logged=now;
+    // Only the friends' shells, never the local wreck or an enemy. Read the
+    // attack before the visual effect, and leave the hit and the network alone.
+    static ac6::coopfire::KickCue kicks;
+    static const auto glance=ac6::coopfire::Shell::gameGlance(m);
+    static const auto onFriend=glance ? +[](void* part,void* by,void* hit){
+        kicks.observe(ac6::mem::process(),uintptr_t(by),uintptr_t(hit),GetTickCount64());
+        glance(part,by,hit);
+    } : nullptr;
     // The own arms as the last pair showed them (moveArms), for the friends.
     const auto own=[]{return cp::Arms::own(ac6::arms::mailbox(),ac6::arms::clockNow());};
     cp::Squadron* acs=nullptr;
@@ -2027,7 +2036,7 @@ void flySquad(const scene::Reading& seen,uint64_t now){
         if(!made) acs->traces(own);
         if(!made) swapsHands(*acs);
         if(!made) staggersFriends(*acs);
-        if(!made) acs->arms(cp::Echo::kSelf,ac6::allylock::board(),ac6::coopfire::Shell::gameGlance(m),ac6::coopfire::gameTables());
+        if(!made) acs->arms(cp::Echo::kSelf,ac6::allylock::board(),onFriend,ac6::coopfire::gameTables());
         // AC6VR_COOP_AHEAD=<m>: that pilot stands in front, where the own weapons can reach it
         static const float ahead=[]{wchar_t option[8]{};return GetEnvironmentVariableW(L"AC6VR_COOP_AHEAD",option,8)?std::clamp(float(_wtof(option)),0.f,300.f):0.f;}();
         echo.ahead=ahead;
@@ -2091,7 +2100,7 @@ void flySquad(const scene::Reading& seen,uint64_t now){
         if(!made) acs->traces(own);
         if(!made) swapsHands(*acs);
         if(!made) staggersFriends(*acs);
-        if(!made) acs->arms(steamSquad->self(),ac6::allylock::board(),ac6::coopfire::Shell::gameGlance(m),ac6::coopfire::gameTables());
+        if(!made) acs->arms(steamSquad->self(),ac6::allylock::board(),onFriend,ac6::coopfire::gameTables());
         flight.step(playing,load,mission);
         for(const auto& x:friendNews) acs->news(x.id,x.aloft,x.home);   // a film of a minute does not take them away
         {
@@ -2140,6 +2149,13 @@ void flySquad(const scene::Reading& seen,uint64_t now){
     const ac6::coopdown::PadRestart::Pad button{ac6::padHeld(),runs && !seen.paused && !byHand,
         ac6::background::focused(nullptr)?int(ac6::menuinput::key(int(MapVirtualKeyW(ac6::desktop::startKey,MAPVK_VK_TO_VSC)),now)):-1};
     auto company=attached && out?acs->company():0u;
+    const bool audible=company && runs && !air.own().down;
+    const auto when=GetTickCount64();
+    const bool kick=kicks.take(when,audible);
+    const auto impact=ac6::spark::player().kickFrame(when,audible,kick,kick && ac6::ownsound::table().ready());
+    if(kick) LOGI("Co-op kick on friend: %s event=%u playing=%u",impact.playing?"started":
+        impact.what==ac6::spark::Player::Said::NoPlace?"no listener":impact.what==ac6::spark::Player::Said::NoEngine?"no engine":
+        impact.what==ac6::spark::Player::Said::Resting?"held":"refused",impact.event,impact.playing);
     auto friends=acs->friends();
     // While nobody knows whether the host comes back, who is shot down has not lost the mission (coop_home.hpp).
     if(attached && out && hostWatch().holds() && !air.fell()){company=std::max(company,1u);friends.up=std::max(friends.up,1u);}

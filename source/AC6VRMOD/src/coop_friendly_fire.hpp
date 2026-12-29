@@ -7,7 +7,7 @@
 //             seekers, the AI). Against everybody else a friend counts as the own pilot does. An attack always hurts a
 //             friend; an opponent is one only while the switch of that shooter is on.
 //   Shell     what the AC of a friend does with a hit in this world: the sparks, as the game shows a hit that another PC
-//             has to judge, and nothing else. Its owner's PC decides, from what that pilot sees there.
+//             has to judge, and a local sound for a kick. Its owner's PC decides, from what that pilot sees there.
 //   Seekers   missiles under way stop to follow, the way the game itself ends it, once their shooter may not lock that AC.
 //
 // All of it on the game's thread. Values are looked at before they are changed; what does not fit is left alone, and the
@@ -42,6 +42,7 @@ namespace off {
     constexpr uint32_t Bullet_Flags  = 0x22C;        // bit 0 in use, bit 3 steers
     constexpr uint32_t Bullet_Owner  = 0xCE0;        // handle
     constexpr uint32_t Bullet_Target = 0x1558;       // handle
+    constexpr uint32_t Hit_Attack  = 0x068;        // AtkParam row, int32
     constexpr uint32_t Hit_Kind      = 0x17D;        // inside a hit; bit 3: not for the tables of the teams
     constexpr uint32_t Hit_Direct    = 0x288;        // byte; not 0: straight to the damage
 }
@@ -154,6 +155,31 @@ struct GameTables final : mem::Memory {
 };
 [[nodiscard]] inline const GameTables& gameTables() noexcept { static const GameTables t; return t; }
 #endif
+
+// Only the local pilot hitting a friend's shell. Do not infer contact from the leg
+// animation or from an AP change: a missile can land during the very same kick.
+class KickCue {
+    std::atomic<uint64_t> at{};
+    uint64_t seen{};  // the presentation thread alone
+public:
+    // The four damaging rows of motion 26830. The companion rows 716/736/756/776
+    // do no damage and must not give an impact sound on their own.
+    void observe(const mem::Memory& m, uintptr_t attacker, uintptr_t hit, uint64_t nowMs) noexcept {
+        int32_t row{};
+        if (!attacker || !hit || !mem::get(m, hit + off::Hit_Attack, row)) return;
+        if (row != 712 && row != 732 && row != 752 && row != 772) return;
+        if (attacker == mem::localPlayer(m)) at.store(nowMs, std::memory_order_relaxed);
+    }
+    // Consume once for both eyes, including during transitions. Group contacts of
+    // one sweep (multiple colliders or friends). Never replay a hit after loading.
+    [[nodiscard]] bool take(uint64_t nowMs, bool active) noexcept {
+        const auto stamp = at.load(std::memory_order_relaxed);
+        if (stamp <= seen || stamp > nowMs) return false;
+        const bool fresh = !seen || stamp - seen >= 350;
+        seen = stamp;
+        return active && fresh && nowMs - stamp <= 200;
+    }
+};
 
 class Shell {
 public:
