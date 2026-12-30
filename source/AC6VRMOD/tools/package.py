@@ -34,7 +34,7 @@ RESHADE_SHA = '0cee63f9c9f13f3ac909c5b4903f4dbb4b719a7ab3b4f13b0deaf83c814b94f7'
 # 0,0,0,0 is no key: Home opened the settings of ReShade over the game, PrintScreen wrote pictures into its folder.
 INI = '[GENERAL]\r\nPerformanceMode=1\r\n[ADDON]\r\nAddonPath=.\\addons\r\n[INPUT]\r\nKeyOverlay=0,0,0,0\r\nKeyScreenshot=0,0,0,0\r\n[OVERLAY]\r\nTutorialProgress=4\r\n'
 REPOSITORY = 'momotori01/ARMORED-CORE-VI-VR-MOD'
-RELEASE = '0.9.07'     # tag AC6VR-<release>. Increment for each public build, independently of the internal version.
+RELEASE = '0.9.08'     # tag AC6VR-<release>. Increment for each public build, independently of the internal version.
 # This PC's user name is asked for, not written down: this file is part of source.zip itself.
 PRIVATE = re.compile(re.escape(os.environ['USERNAME'].encode())+rb'|76561198\d{9}|[A-Za-z]:\\+Users\\+[A-Za-z0-9]|Steam[L]ibrary', re.I)
 MADE_UP = re.compile(rb'C:\\{1,2}Users\\{1,2}Someone Else\\{1,2}x')     # the launcher's own test of its report cleaner (tools/Support.cs, \\ in C#, \ in the exe), nobody's folder

@@ -1906,6 +1906,48 @@ void ReplayStereoOnDestroyResource(ID3D12Resource* r) {
 # OFXR Bridge once more: a list that is reset starts no copy. Last of all, for other steps look for the lines below this one.
 ac6_foreign_edit("        if constexpr (Slot == 10) {   // Reset: the game's first, then a fresh shadow"
   "        if constexpr (Slot == 10) {   // Reset: the game's first, then a fresh shadow\n            const ::ac6::foreign::Scope foreignCall{t_inErvrPresent, _ReturnAddress(), ::ac6::foreign::What::reset};")
+# Newer Windows gives a list that records the driver's own functions, past our hooks: put the runtime's back (src/list_table.hpp).
+_long_step(REPLAY "#include <unordered_set>\n" "#include <unordered_set>\n#include \"list_table.hpp\"\n")
+_long_step(REPLAY "            const R r = orig(self, a...);\n            if (::ac6::framecost::meter.passes()) ::ac6::framecost::meter.again(self);\n"
+  "            const R r = orig(self, a...);\n            KeepListTable(self);\n            if (::ac6::framecost::meter.passes()) ::ac6::framecost::meter.again(self);\n")
+_long_step(REPLAY "            bool mirror = true;   // [Experimental] ReplaySkipShadowMap"
+  "            if constexpr (Slot == 9) NoteClosingTable(self);\n            bool mirror = true;   // [Experimental] ReplaySkipShadowMap")
+_long_step(REPLAY "template <int Slot, typename MF> struct LH;\n" [=[
+void KeepListTable(ID3D12GraphicsCommandList* l) {
+    if (l->GetType() == D3D12_COMMAND_LIST_TYPE_DIRECT && ::ac6::listtable::table.putBack(l))
+        LOGI("[replay] this Windows hands a recording list the driver's own functions: the runtime's are put back at every reset");
+}
+void NoteClosingTable(ID3D12GraphicsCommandList* l) {
+    if (l->GetType() == D3D12_COMMAND_LIST_TYPE_DIRECT && ::ac6::listtable::table.closing(l))
+        LOGW("[replay] a list changed its functions while it recorded (after %ld resets put right)", ::ac6::listtable::table.back.load());
+}
+PfnListReset g_listResetPlain = nullptr;
+HRESULT STDMETHODCALLTYPE ResetOwnList(ID3D12GraphicsCommandList* l, ID3D12CommandAllocator* a, ID3D12PipelineState* pso) {
+    const HRESULT r = g_listResetPlain(l, a, pso);
+    KeepListTable(l);
+    return r;
+}
+template <int Slot, typename MF> struct LH;
+]=])
+_long_step(REPLAY "    void** vt = *(void***)l;\n" [=[
+    // From a new list: one that was submitted may still have the driver's functions.
+    void** vt = nullptr;
+    {
+        ID3D12Device* d = nullptr; ID3D12CommandAllocator* a = nullptr; ID3D12GraphicsCommandList* fresh = nullptr;
+        if (SUCCEEDED(l->GetDevice(IID_PPV_ARGS(&d))) && d && SUCCEEDED(d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a))) && a) {
+            t_creatingShadow = true;
+            if (g_origCreateList) g_origCreateList(d, 0, D3D12_COMMAND_LIST_TYPE_DIRECT, a, nullptr, IID_PPV_ARGS(&fresh));
+            else d->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, a, nullptr, IID_PPV_ARGS(&fresh));
+            t_creatingShadow = false;
+        }
+        vt = ::ac6::listtable::table.learn(l, fresh);
+        if (fresh) { fresh->Close(); fresh->Release(); }
+        if (a) a->Release();
+        if (d) d->Release();
+    }
+]=])
+_long_step(REPLAY "    g_listReset = LH<10, decltype(&ID3D12GraphicsCommandList::Reset)>::orig;\n"
+  "    g_listResetPlain = LH<10, decltype(&ID3D12GraphicsCommandList::Reset)>::orig;\n    g_listReset = g_listResetPlain ? &ResetOwnList : nullptr;\n")
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ac6_replay.cpp" CONTENT "@REPLAY@" @ONLY)
 # Which targets a frame draws to is only asked for after 60 frames without a HUD (RelearnTarget). hud.cpp notes it in every frame
 # once the HUD has its own target: every draw of every recording thread through one lock, 1.4 % of their time (12-23).
@@ -1986,6 +2028,7 @@ ac6_offline_test(marker_overlay marker_overlay_test)
 ac6_cpu_test(marker_targets)
 target_compile_definitions(marker_targets_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 ac6_cpu_test(hud_stretch)
+ac6_cpu_test(list_table)
 ac6_cpu_test(hud_lock_hide)
 target_compile_definitions(hud_lock_hide_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 ac6_cpu_test(hud_aim)
