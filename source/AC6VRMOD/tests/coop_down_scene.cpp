@@ -64,13 +64,13 @@ bool scenes(const std::wstring& mesh,const std::filesystem::path& dir,bool power
     int frames=0;
     if(!power){
         shutDown(r,cabin,13);
-        const auto sounds=xr.powerUps();
+        const auto sounds=xr.powerUps(),colds=xr.coldStarts();
         cabin.liveDamage=0;r.frame();
         CHECK(cabin.emergency.phase==Phase::Reboot && cabin.damageState()==2);
         while(cabin.emergency.phase!=Phase::Normal && frames<200){r.frame();++frames;}
         CHECK(frames>100 && frames<115 && cabin.starting() && cabin.ignition.powered && cabin.ignition.ready());
         while(cabin.starting() && frames<600){r.frame();++frames;}
-        CHECK(!cabin.starting() && xr.powerUps()==sounds+1);       // with the sound of the start, once (BACKLOG 172)
+        CHECK(!cabin.starting() && xr.powerUps()==sounds+1 && xr.coldStarts()==colds);       // with the sound of the start, once (BACKLOG 172)
     }
 
     // The seat ring and SYSTEM open the menu, wherever the pilot sits in his cabin (BACKLOG 197): they are the one control that is
@@ -420,14 +420,14 @@ bool scenes(const std::wstring& mesh,const std::filesystem::path& dir,bool power
                 cabin.cut.seconds=12.9f;
                 for(int i=0;i<60;++i) r.frame();
                 STAGE(cabin.cut.ready() && !cabin.ignition.powered && xr.powerless());
-                const auto sounds=xr.powerUps();
+                const auto sounds=xr.powerUps(),colds=xr.coldStarts();
                 xr.simulatedPad.wButtons=0;r.frame();r.frame();
                 xr.simulatedPad.wButtons=XINPUT_GAMEPAD_A;r.frame();
                 STAGE(cabin.ignition.powered && cabin.starting() && xr.powerless());
                 xr.simulatedPad.wButtons=0;
                 unsigned heard=0;
                 for(frames=0;cabin.starting() && frames<600;++frames) heard+=fight(1);
-                STAGE(!heard && frames>100 && frames<300 && !cabin.cut.on && !xr.powerless() && xr.powerUps()==sounds+1);
+                STAGE(!heard && frames>100 && frames<300 && !cabin.cut.on && !xr.powerless() && xr.powerUps()==sounds+1 && xr.coldStarts()==colds);
                 for(int i=0;i<2;++i) r.at(i,grips[i],0);
                 r.frame();
                 for(int i=0;i<2;++i) r.at(i,grips[i],1);
@@ -533,10 +533,10 @@ bool scenes(const std::wstring& mesh,const std::filesystem::path& dir,bool power
         std::cout<<"down in the dark, "<<(z?"Z":"A")<<": the starter "<<n<<" pictures after the press\n";
         STAGE(n<150 && !early && cabin.ignition.ready() && xr.handsFollow());
         cabin.reboot.queued=true;r.frame();
-        const auto sounds=xr.powerUps();
+        const auto sounds=xr.powerUps(),colds=xr.coldStarts();
         cabin.liveDamage=0;cabin.inputPaused=false;cabin.reboot={};
         for(n=0;(cabin.emergency.phase!=Phase::Normal || cabin.starting()) && n<400;++n){r.frame();STAGE(xr.disarmed() || !cabin.starting());}
-        STAGE(n<400 && cabin.ignition.powered && xr.powerUps()==sounds+1);
+        STAGE(n<400 && cabin.ignition.powered && xr.powerUps()==sounds+1 && xr.coldStarts()==colds);
         for(n=0;n<20;++n) r.frame();
         STAGE(!xr.powerless() && !xr.disarmed() && !xr.handsFollow());
     }

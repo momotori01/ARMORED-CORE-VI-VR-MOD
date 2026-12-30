@@ -388,6 +388,7 @@ public:
     GripPick gripPick;                  // which hand has the lever PITCH LOCK, and what it leaves to that
     Ignition ignition{};
     unsigned powerUps{};      // by the starter button: how often the start sound has begun
+    unsigned coldStarts{};    // those of them that were no REBOOT and no recovery
     OptionPad optionPad;      // the nine buttons at the right
     bool tagPressed{},tagLit{};         // ALLY TAG: until it is taken, and from the setting (Display::optionPress)
     bool detachPressed{},detachLit{};   // and LEVER DETACH
@@ -482,6 +483,8 @@ public:
     void hush();
     bool ignitionEnabled() const {return startup;}
     bool starting() const {return (startup || rebooting) && ignition.reveal<1;}
+    // Never started yet: nothing of the monitor is there (start_voice.hpp). Not after REBOOT or a shutdown.
+    bool unlit() const {return starting() && !rebooting && !(ignition.powered && ignition.light>0);}
     // The power goes off in the middle of a sortie, and comes back by the starter alone (PowerCut). For the rest of the cabin it is
     // as before a start: starting() is true, so nothing that needs power works, and whoever comes back to it finds it so.
     void cutPower(){
@@ -786,6 +789,7 @@ public:
             if(rebooting || ignition.powered) ignition.animate(dt);     // begun, it goes on to its end whatever comes
         }
         powerUps+=ignition.sounds;
+        coldStarts+=ignition.sounds && !rebooting;
         if(rebooting && ignition.done()) rebooting=false;
         if(cut.on && !starting()) cut.end();            // the picture stands: the hands have the AC again
         // The seat ring opens the system menu, wherever the pilot sits in his cabin (BACKLOG 197): before its start as well, while it

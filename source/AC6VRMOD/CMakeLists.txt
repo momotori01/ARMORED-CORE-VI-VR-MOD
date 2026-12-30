@@ -2078,6 +2078,9 @@ target_compile_definitions(hide_sound_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 ac6_cpu_test(own_sounds)
 target_compile_definitions(own_sounds_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_compile_definitions(ally_sound_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+# The machine's line at the start of a sortie, kept back until the monitor comes up.
+ac6_cpu_test(start_voice)
+target_compile_definitions(start_voice_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 ac6_cpu_test(boot_sound)
 target_compile_definitions(boot_sound_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 # The limits of every sound of the MOD, and the line that says how loud the game is. Nothing is played.

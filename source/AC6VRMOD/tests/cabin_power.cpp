@@ -79,7 +79,7 @@ static void whole(){
         p.cabin.voice.enabled=true;
         allylock::board().press();
         const auto seat=p.cabin.seat.position;
-        const auto up=p.cabin.powerUps;
+        const auto up=p.cabin.powerUps,colds=p.cabin.coldStarts;
         p.cabin.cutPower();
         CHECK(p.dark() && p.cabin.ignition.ready() && p.cabin.damageState()==0 && !allylock::board().view().on);
         p.picture();
@@ -112,7 +112,7 @@ static void whole(){
         while(p.cabin.starting()) p.picture();
         CHECK(!p.cabin.cut.on && p.open());
         p.fly(5);
-        CHECK(p.runs() && p.cabin.powerUps==up+1 && p.cabin.seat.position.z==seat.z);
+        CHECK(p.runs() && p.cabin.powerUps==up+1 && p.cabin.coldStarts==colds && p.cabin.seat.position.z==seat.z);
         CHECK(!p.cabin.scan.automatic);                             // as after a shutdown: the pilot puts it on again
         // A second time in the same sortie, with other lamps.
         const auto first=p.cabin.cut.back.lamp[0].current+p.cabin.cut.back.lamp[1].done;

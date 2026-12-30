@@ -339,14 +339,14 @@ bool scenes(const std::wstring& mesh,const std::filesystem::path& dir){
         xr.follow(sortie);xr.follow(play);
         for(int i=0;i<8;++i) frame(r);
         xr.simulatedPad.wButtons=XINPUT_GAMEPAD_A;frame(r);xr.simulatedPad={};
-        const auto sounds=xr.powerUps();
+        const auto sounds=xr.powerUps(),colds=xr.coldStarts();
         int n=1;
         for(;!cabin.ignition.powered && n<100;++n){for(float& v:hidden.ignition.travel) v=0;frame(r);}
         CHECK(cabin.ignition.powered && n>58 && n<64);
         for(n=0;cabin.starting() && n<200;++n) frame(r);
         CHECK(!cabin.starting() && cabin.ignition.ready());
         for(n=0;n<30;++n) frame(r);
-        CHECK(xr.powerUps()==sounds+1);        // the sound of the start: once
+        CHECK(xr.powerUps()==sounds+1 && xr.coldStarts()==colds+1);        // the sound of the start: once
         period=quick;
     }
     // Home from a dark cabin: the garage has its buttons.

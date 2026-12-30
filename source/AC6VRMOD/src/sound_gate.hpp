@@ -14,7 +14,7 @@
 #include <cstdint>
 
 namespace ac6::soundgate {
-enum class Kind : int { Start, Spark, Fall, Switch, Wheel, Up, Friend, Parts, Kick, Count };
+enum class Kind : int { Start, Spark, Fall, Switch, Wheel, Up, Friend, Parts, Kick, Voice, Count };
 struct Rule {
     const char* name;
     float own, game;           // the most that a recording of our own table, or one of the game's numbers, is multiplied by
@@ -32,6 +32,7 @@ inline constexpr std::array<Rule, size_t(Kind::Count)> kRules{{
     {"friend", 1, 5, 3, 3, 5000},           // .3 s and one each second; the game's own one may ring longer
     {"own parts", 1, 1, 2, 8, 900},         // .5 s
     {"co-op kick", 1, 4, 1, 2, 1500},       // one heavy impact, .65 s
+    {"start voice", 0, 1, 1, 1, 6000},   // the machine's own line, 3.3 s
 }};
 inline constexpr float kTakes = 16;            // the engine takes no more
 [[nodiscard]] constexpr const Rule& rule(Kind k) noexcept { return kRules[size_t(k)]; }

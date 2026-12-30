@@ -103,6 +103,7 @@
 #include "cinema_view.hpp"
 #include "world_ends.hpp"
 #include "sound_level.hpp"
+#include "start_voice.hpp"
 #include "cabin_spark_sound.hpp"
 #include "hmd_record.hpp"
 #include "own_head.hpp"
@@ -2562,9 +2563,26 @@ void tellSounds(){
         });
     }).detach();
 }
+// "Main system: activating combat mode", with the monitor of a cabin that is started from the dark (start_voice.hpp).
+void followStartVoice(){
+    using Said=startvoice::Player::Said;
+    static bool told;
+    if(!std::exchange(told,true)) LOGI("Start voice: usable=%d, the game's own can be stopped=%d",startvoice::player().usable(),startvoice::player().stops());
+    static unsigned seen;
+    const unsigned starts=display?display->coldStarts():0;
+    const bool begins=starts>seen && viewmode::cockpit();
+    seen=starts;
+    const auto s=startvoice::player().frame(GetTickCount64(),{display && display->unlit(),begins,sceneNow.known && sceneNow.loading});
+    if(!s.what) return;
+    static const char* const words[]{"","the game's own stopped, the cabin is dark","the game's own left, the cabin is up","said now","refused by the engine",
+                                     "forgotten, the mission is over","the game's own stopped, it has been said","ended"};
+    static unsigned lines=0;
+    if(lines++<400) LOGI("Start voice: %s playing=%u ms=%llu",words[s.what],s.playing,s.ms);
+}
 // Once per Present.
 void followBoot(){
     tellSounds();
+    followStartVoice();
     static unsigned seen;
     const unsigned starts=display?display->powerUps():0;
     // The game's own view has no starter, and leaving the cabin takes its sound along.

@@ -806,6 +806,9 @@ public:
     // A map is loaded or taken down: the mission is over, or begins anew. Step::sortie comes with the next one only, and the garage
     // and its menus are before it.
     void leaves(){if(!begun){cockpit.leaveCut();sortieCabin=playing=false;}}
+    // The cabin is dark, and nothing of its monitor is there yet. Not where the game is seen without a cabin.
+    bool unlit() const {return cockpit.ready() && !cockpit.plain && cockpit.unlit();}
+    unsigned coldStarts() const {return cockpit.coldStarts;}
     unsigned powerUps() const {return cockpit.powerUps;}  // by the starter button, since this display began
     // "SKIP: HOST ONLY" (coop_skip.hpp).
     void skipNote(bool on){skipShown=on;}
