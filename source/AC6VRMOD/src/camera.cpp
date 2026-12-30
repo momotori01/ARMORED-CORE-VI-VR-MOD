@@ -522,16 +522,53 @@ void write(ervr::MidHookRegs* registers,void*){
         RenderCamera* cam;
         bool seat=false,trainingSeat=false,headset=false;   // headset: the game's own view in both eyes
         XrTime written=0;
+        float outputAspect=0;
         ~CoreScope(){
+            static nearplane::Width width;
+            static uint64_t sampleAt=0,reportAt=0;
+            static float lastDistance=0;
+            static bool below=false;
+            static unsigned reports=0;
             if(seat || (trainingSeat && coreTestSeat)){
-                const float wanted=nearplane::safe(seatNear,cam->vertical,cam->aspect.value,cam->farthest.value);
+                const auto now=GetTickCount64();
+                if(width.output!=outputAspect){
+                    width.begin(outputAspect);
+                    lastDistance=0;
+                    sampleAt=now+250;
+                    reportAt=0;
+                    below=false;
+                }
+                const bool check=seat && bodySupported && seatNear>0 && now>=sampleAt;
+                nearplane::Lens lens{};
+                if(check){
+                    sampleAt=now+250;
+                    lens=nearplane::culling(mem::process());
+                    const float before=width.aspect();
+                    width.sample(lens,cam->vertical,lastDistance,cam->farthest.value);
+                    const float margin=lens.margin();
+                    const bool low=margin>0 && margin<1;
+                    if(width.aspect()!=before || low!=below) reportAt=0;
+                    below=low;
+                }
+                const float wanted=nearplane::safe(seatNear,cam->vertical,cam->aspect.value,cam->farthest.value,width.aspect());
                 const auto game=nearplane::pull(cam->nearest,wanted);
+                lastDistance=game?wanted:0;
                 if(game && (*game!=gameNear || std::abs(wanted-usedNear)>.005f)){
                     gameNear=*game;
                     usedNear=wanted;
                     LOGI("Seat near plane: game %.2f m, seat %.2f m (view %.3f rad, aspect %.3f, far %.0f m)",
                          *game,wanted,cam->vertical,cam->aspect.value,cam->farthest.value);
                 }
+                if(check && reports<300 && now>=reportAt){
+                    ++reports;
+                    reportAt=now+10000;
+                    LOGI("Seat frustum: aspect camera=%.4f output=%.4f guarded=%.4f near=%.4f m | last view=%.4f aspect=%.4f near=%.4f far=%.0f corners=%.3fx",
+                         cam->aspect.value,outputAspect,std::max(cam->aspect.value,width.aspect()),cam->nearest.value,
+                         lens.vertical,lens.aspect,lens.nearest,lens.farthest,lens.margin());
+                }
+            } else {
+                width={};
+                lastDistance=0;
             }
             // What the picture's depth is measured from, for the markers behind things.
             if(cam->nearest.kind==1) scenedepth::store.lens(cam->nearest.value);
@@ -900,6 +937,7 @@ void write(ervr::MidHookRegs* registers,void*){
     observed.eyeWritten=true;
     observed.bodyMemory=fromMemory;
     coreScope.seat=fromMemory;
+    coreScope.outputAspect=pending->aspect;
     coreScope.written=pending->time;
     coreScope.headset=pending->plain && !pending->cinema && !viewmode::desktop();
     observed.reads=0;
