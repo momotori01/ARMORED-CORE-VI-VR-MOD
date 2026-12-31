@@ -202,7 +202,7 @@ public:
     bool any() const {return side[0].out || side[1].out;}
     bool out(int i) const {return side[i].out;}
     // The left upper button, all in one place. The thumb that holds it cannot push its own stick: that one always walks. Held, it makes keys
-    // of the right thumbstick: these two, and to the sides the level and the view as ever (aim_level.hpp). Pressed for a moment, and nothing
+    // of the right thumbstick: these two, to the sides nothing (Display::sticksOff, BACKLOG 233). Pressed for a moment, and nothing
     // done with it, it is `tap` when it is let go. `brief`: that moment, `shown`: how long the game sees the tap. Seconds.
     struct Upper {WORD tap,ahead,back;float brief,shown;};
     static constexpr Upper upper{XINPUT_GAMEPAD_DPAD_DOWN,XINPUT_GAMEPAD_DPAD_UP,XINPUT_GAMEPAD_Y,.35f,.10f};      // scan; repair kit, shift and access

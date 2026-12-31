@@ -19,15 +19,15 @@ sealed class Faults
     // What another mod puts beside the game to be loaded by it.
     public static readonly string[] Strangers={"dxgi.dll","d3d12.dll","dinput8.dll","version.dll","winmm.dll","ReShade.ini","ReShade64.dll"};
     static readonly string[] Parts={"me3/bin/me3.exe","me3/bin/me3_mod_host.dll","me3/bin/me3-launcher.exe","AC6VRBoot.dll","addons/AC6VR.addon64","ReShade64.dll","ReShade.ini","offline.me3"};
-    readonly string run, game, config;
+    readonly string top, run, game, config;
     readonly bool ja;
     string digest=GameDigest, system=Environment.SystemDirectory;    // others in the test
-    public Faults(string root,string gameFolder,string graphics,bool japanese) { run=Path.Combine(root,"offline");game=gameFolder;config=graphics;ja=japanese; }
+    public Faults(string root,string gameFolder,string graphics,bool japanese) { top=root;run=Path.Combine(root,"offline");game=gameFolder;config=graphics;ja=japanese; }
     string L(string j,string e) { return ja?j:e; }
 
     public string First()
     {
-        foreach(var look in new Func<string>[]{Place,Files,Writable,Setup,Others,Version,Runtime,Options}) { string bad=look();if(bad!="") return bad; }
+        foreach(var look in new Func<string>[]{Place,Files,Writable,Setup,Others,Mods,Version,Runtime,Options}) { string bad=look();if(bad!="") return bad; }
         return "";
     }
     // Put somewhere else.
@@ -80,13 +80,21 @@ sealed class Faults
     }
     string Others()
     {
-        string found=string.Join(", ",Array.FindAll(Strangers,n=>File.Exists(Path.Combine(game,n))));
-        return found==""?"":Strange(found);
+        // The loaders of other mods can stay, unless "Other mods" was switched off (OtherMods.cs). What draws cannot.
+        bool on=OtherMods.On(top);
+        var found=Array.FindAll(Strangers,n=>File.Exists(Path.Combine(game,n)) && !(on && OtherMods.Loader(game,n)));
+        return found.Length==0?"":Strange(string.Join(", ",found),!on && Array.TrueForAll(found,n=>OtherMods.Loader(game,n)));
     }
-    string Strange(string found)
+    string Mods()
+    {
+        var mods=OtherMods.Of(top,game);
+        return mods==null?"":mods.Trouble(ja);
+    }
+    string Strange(string found,bool together)
     {
         return L("「Game」フォルダに、ほかの MOD のファイルがある：","Another mod is in the folder \"Game\": ")+found+
-            L("。別の場所へ移してから起動する。",". Move it somewhere else first.");
+            L("。別の場所へ移してから起動する。",". Move it somewhere else first.")+
+            (together?L("一緒に使う時は、AC6VR.exe の「そのほか」で「ほかの MOD」をオンにする。"," To use it together with this mod, turn on \"Other mods\" under \"More\" in AC6VR.exe."):"");
     }
     string Version()
     {
@@ -195,7 +203,7 @@ sealed class Faults
     public static string Longest(bool ja)
     {
         var f=new Faults(".",".",".",ja);
-        string v=f.Both("1.10.0.0"), other=f.Strange(string.Join(", ",Strangers)), old=f.Old("MSVCP140_ATOMIC_WAIT.dll"), first=f.Place();
+        string v=f.Both("1.10.0.0"), other=f.Strange(string.Join(", ",Strangers),true), old=f.Old("MSVCP140_ATOMIC_WAIT.dll"), first=f.Place();
         foreach(string s in new[]{other,old,first}) if(s.Length>v.Length) v=s;
         return v;
     }
@@ -268,7 +276,20 @@ sealed class Faults
             File.WriteAllText(profile,Profile.Replace("start_online = false","start_online = true"));
             says("offline.me3","a profile that goes online");
             File.WriteAllText(profile,Profile);
-            foreach(string name in Strangers) { File.WriteAllText(Path.Combine(game,name),"");says(name,"another mod");File.Delete(Path.Combine(game,name)); }
+            // On at first: the loaders of other mods can stay. Off, they are refused, and the reason tells of it. What draws never can, and what was chosen has to be there.
+            string kept=Path.Combine(root,"AC6VR.mods.ini");
+            foreach(string how in new[]{"","0","1"}) foreach(string name in Strangers) {
+                bool loader=OtherMods.Loader(game,name), on=how!="0";
+                if(how=="") need(!File.Exists(kept),"nothing kept at first"); else need(OtherMods.Keep(root,on,""),"kept");
+                File.WriteAllText(Path.Combine(game,name),"");
+                if(on && loader) fine("a loader beside this mod: "+name); else says(name,"another mod, "+how);
+                need(one[1].First().Contains("Other mods")==(loader && !on) && one[0].First().Contains("ほかの MOD」を")==(loader && !on),"the way to use both: "+one[0].First());
+                File.Delete(Path.Combine(game,name));
+            }
+            OtherMods.Keep(root,true,Path.Combine(dir,"my mods.me3"));
+            says("my mods.me3","the other mods are gone");need(!one[1].First().Contains(dir),"by its name alone");
+            OtherMods.Keep(root,false,Path.Combine(dir,"my mods.me3"));
+            fine("switched off again");File.Delete(kept);
             // The runtime: this PC's own files stand for a new one and, by their name alone, for an old one.
             string boot=Path.Combine(run,"AC6VRBoot.dll"), runtime=Path.Combine(dir,"MSVCP140.dll");
             File.WriteAllText(boot,"..MSVCP140.dll\0_Mtx_lock\0");

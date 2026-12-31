@@ -2,9 +2,11 @@
 #include "voice_link.hpp"
 #include "voice_even.hpp"
 #include "voice_echo.hpp"
+#include "voice_clean.hpp"
 #include "voice_loudness.hpp"
 #include "master_volume.hpp"
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace ac6 {
@@ -26,6 +28,8 @@ struct VoicePower {
 template<class Device,class Transport> class VoiceRadio {
     VoiceRoom room;
     VoiceLink link;
+    std::unique_ptr<VoiceClean> clean;      // what the PC plays and the noise of the room do not go out with the own voice
+    bool all{},rests{true}; // `all`: by all that the PC plays. Not: by the voices alone, which is what the radio knows by itself
     VoiceEcho echo;         // what the friends said and the own microphone hears again does not go back to them
     Device& device;
     Transport& transport;
@@ -35,6 +39,7 @@ template<class Device,class Transport> class VoiceRadio {
     using Consent=std::function<bool()>;
     static constexpr bool choosesMic=requires(Device& d,const Consent& c){d.openWhile(c,true);};
     static constexpr bool asksWhile=requires(Device& d,const Consent& c){d.openWhile(c);};
+    static constexpr bool hearsPc=requires(Device& d,std::span<float> s){d.rendered(s);d.plays();d.taken();};
     // The lobby's part (VoiceStatus::lobby): the microphone comes and goes while the headphones go on.
     static constexpr unsigned again=250;    // five seconds, then a missing microphone is asked for once more
     bool mic{},wanted{};
@@ -59,13 +64,32 @@ template<class Device,class Transport> class VoiceRadio {
         }else{wanted=want;mic=want;}
         return mic;
     }
+    // Before anything else is done to the own voice. The microphone was closed, or the sound comes from elsewhere: it is learned anew.
+    void purify(VoiceLink::Mono& in,bool open,bool captured){
+        if constexpr(hearsPc){
+            if(!open){if(!rests) clean->reset();rests=true;all=false;return;}
+            rests=false;
+            std::array<float,2*2400> part;
+            size_t n=0;
+            for(int i=0;i<8 && (n=device.rendered(part))!=0;++i){
+                if(!all) clean->reset();
+                all=true;
+                clean->played(std::span<const float>(part).first(n));
+                if(n<part.size()) break;
+            }
+            if(all && !device.plays()){all=false;clean->reset();}
+            if(captured) clean->apply(in,device.taken());
+        }
+    }
     bool available() const {
         if constexpr(requires { device.available(); }) return device.available();
         else return true;
     }
 public:
     VoiceRadio(VoiceRoom r,uint32_t first,Device& d,Transport& t):
-        room(r),link(r,first),device(d),transport(t){}
+        room(r),link(r,first),device(d),transport(t){
+        if constexpr(hearsPc) clean=std::make_unique<VoiceClean>();
+    }
     ~VoiceRadio(){stop();}
     VoiceRadio(const VoiceRadio&)=delete;
     // What is true now, for the lamps: the microphone is open, or it should be and there is none; how loud the own
@@ -143,6 +167,7 @@ public:
         }
         VoiceLink::Packet packet{};
         const float raw=VoiceTally::loudest(in);
+        purify(in,hasMic && !(s.lobby && s.listen),captured);
         const bool back=captured && echo.apply(in);
         const bool asked=hasMic && !(s.lobby && s.listen);
         const bool goes=link.transmit(in,s,packet);
@@ -203,6 +228,10 @@ public:
             }
         }else played=device.write(out);
         echo.played(played && (s.volume>0 || rings)?std::span<const float>(out):std::span<const float>());
+        if(clean && !all && mic){
+            if(!played || !(s.volume>0 || rings)) out.fill(0);
+            clean->played(out);
+        }
         tally(s,asked,works,raw,most,played,back);
         if(!active() || !available()){stop();return false;}
         if((works || s.lobby) && played) faults=0;
@@ -225,6 +254,10 @@ private:
             ++n.ticks;
             if(asked) ++(works?n.mic:n.none);
             n.back+=back;n.delay=echo.found()?echo.delay():0;n.path=echo.path();
+            if(clean && works){
+                const auto t=clean->took();
+                n.source=all?2:1;n.echoes+=t.heard;n.echo+=t.before;n.rest+=t.after;
+            }
             n.raw=(std::max)(n.raw,raw);
             n.out=(std::max)(n.out,sent);
             n.level=link.spoken().level;n.lift=link.spoken().gain;

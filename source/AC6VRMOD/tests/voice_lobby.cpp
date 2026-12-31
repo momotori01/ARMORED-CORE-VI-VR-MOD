@@ -23,17 +23,17 @@ double garage(){
     const double plain=loud(0,1);CHECK(about(loud(0,2),plain) && about(loud(1,2),plain));
 
     // The list of A alone: B louder, C softer, D not at all. The others hear all as before.
-    p.row(0,1).volume=2;p.row(0,2).volume=.3f;p.row(0,3).muted=true;p.run(.9);
-    CHECK(about(loud(0,1),plain*2,.2));CHECK(about(loud(0,2),plain*.3));CHECK(loud(0,3)<1e-3);
+    p.row(0,1).volume=2;p.row(0,2).volume=.3f;p.row(0,3).muted=true;p.run(2.1);
+    CHECK(about(loud(0,1),plain*2,.2));CHECK(about(loud(0,2),plain*.3));CHECK(loud(0,3,1.6)<1e-3);     // forty pieces: the cuts of lost blocks have a little of each pitch
     CHECK(about(loud(1,2),plain) && about(loud(1,3),plain) && about(loud(2,1),plain));
     CHECK(p[0].lamp.others[2]<.01f && p[0].lamp.mic==Mic::Open);
     first=0;for(int i=0;i<5;++i){first=std::max(first,p[0].lamp.others[0]);p.run(.02);}      // a lost block is dark here, too
     CHECK(first>.25f);
 
     // D goes, C moves up in the list: the volume and the mute stay with the person, not with the row.
-    p.row(0,2).muted=true;p.row(0,3).muted=false;p.run(.6);CHECK(loud(0,2)<1e-3 && hears(0,3));
+    p.row(0,2).muted=true;p.row(0,3).muted=false;p.run(1.8);CHECK(loud(0,2,1.6)<1e-3 && hears(0,3));
     p.leave(0,1);p.leave(2,1);p.leave(3,1);p[1].list.room=0;p[1].list.count=0;p[1].list.others={};p.run(.9);
-    CHECK(loud(0,2)<1e-3 && hears(0,3) && !hears(0,1) && hears(2,0) && hears(2,3) && p[1].lamp.mic==Mic::Closed && !micOpen(1));
+    CHECK(loud(0,2,1.6)<1e-3 && hears(0,3) && !hears(0,1) && hears(2,0) && hears(2,3) && p[1].lamp.mic==Mic::Closed && !micOpen(1));
     p.row(0,2).muted=false;p.row(0,2).volume=1;p.run(.5);CHECK(about(loud(0,2),plain));
 
     // The own row: how loud the others get this pilot. Its mute closes the microphone itself; the others are heard on.

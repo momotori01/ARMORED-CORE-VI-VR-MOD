@@ -4,8 +4,10 @@
 #include "ally_button.hpp"
 #include "arm_trace_controls.hpp"
 #include "master_lever.hpp"
+#include "display_switch.hpp"
 #include "option_pad.hpp"
 #include "panel_buttons.hpp"
+#include "sense_switches.hpp"
 
 namespace ac6 {
 struct SwitchNear {
@@ -20,11 +22,13 @@ struct SwitchNear {
         for(int k=0;k<PanelButtons::Count;++k) at(PanelButtons::face(k));
         at(AllyButton::face);
         for(unsigned k=0;k<2;++k) at(armtrace::Panel::pivot(k));
+        for(int side=0;side<2;++side) for(int k=0;k<SenseSwitches::Count;++k) at(SenseSwitches::end(side,k,0));
         if(buttonsOnly) return std::clamp((.12f-std::sqrt(best))/.05f,0.f,1.f);
         at(armtrace::TraceDial::top());
         at(VoicePanel::knob);
         at(plus(VoicePanel::socket,scale(VoicePanel::out,.030f)));
         at(plus(MasterLever::socket,scale(VoicePanel::out,MasterLever::length)));
+        for(const PushSpot& s:DisplaySwitch::spots) at(s.face);
         return std::clamp((.12f-std::sqrt(best))/.05f,0.f,1.f);
     }
 };
@@ -45,10 +49,10 @@ struct PanelGuide {
         if(g.index!=extended.index) n=std::max(n,SwitchNear::of(Ignition::fingertip(g,side),true));
         if(g.grip<=1){
             const Vec p=AuxSwitches::thumbtip(g,side);
-            for(int k=AuxSwitches::LeftArm;k<AuxSwitches::Count;++k){
-                const Vec d=minus(p,AuxSwitches::buttons[k]);
-                n=std::max(n,std::clamp((.12f-std::sqrt(dot(d,d)))/.05f,0.f,1.f));
-            }
+            const auto at=[&](Vec to){const Vec d=minus(p,to);n=std::max(n,std::clamp((.12f-std::sqrt(dot(d,d)))/.05f,0.f,1.f));};
+            for(int k=AuxSwitches::LeftArm;k<AuxSwitches::Count;++k) at(AuxSwitches::buttons[k]);
+            // A thumb that lifts one of SENS has its fist right over the deck.
+            for(int to=0;to<2;++to) for(int k=0;k<SenseSwitches::Count;++k) at(SenseSwitches::end(to,k,0));
         }
         return n*n*(3-2*n);
     }

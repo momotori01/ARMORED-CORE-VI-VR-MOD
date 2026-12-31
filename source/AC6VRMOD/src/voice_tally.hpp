@@ -32,6 +32,10 @@ struct VoiceNumbers {
     float level{},lift{1};                  // how loud the own speech is, and what it is multiplied by before the own volume (VoiceEven)
     unsigned back{},delay{};                // blocks left out because they were the friends' own voices, and the way of those: ms, strength (VoiceEcho)
     float path{};
+    int source{};                           // what is taken off the microphone (VoiceClean): 0 nothing, 1 the voices alone, 2 all that the PC plays
+    unsigned echoes{};                      // blocks in which it was heard and nobody spoke
+    double echo{},rest{};                   // how much it was in them, and how much is left (power)
+    float cleaned() const {return echo>0?float(10*std::log10(echo/(std::max)(rest,echo*1e-9))):0;}
     unsigned full{};                        // the headphones took no more
     unsigned ahead{};                       // blocks that may wait there (VoiceQueue)
     float volume{},lever{1},game{1},all{};  // VOL, MASTER, the game's settings, and what went to the headphones in the end

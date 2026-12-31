@@ -297,7 +297,7 @@ static class Support
     {
         string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"garyttierney","me3","data","logs");
         try {
-            return new[]{"offline","offline-hd"}.Select(n=>Path.Combine(folder,n)).Where(Directory.Exists).SelectMany(n=>Directory.GetFiles(n,"*.log"))
+            return new[]{"offline","offline-hd","offline-mods"}.Select(n=>Path.Combine(folder,n)).Where(Directory.Exists).SelectMany(n=>Directory.GetFiles(n,"*.log"))
                 .OrderByDescending(n=>File.GetLastWriteTimeUtc(n)).FirstOrDefault();
         } catch(IOException) { return null; } catch(UnauthorizedAccessException) { return null; }
     }
@@ -469,7 +469,7 @@ static class Support
                 else if(log) add(folder+Session.Flat(name),()=>Long(path,32<<20)); else add(folder+Session.Flat(name),()=>Tail(path,4<<20));
             }
             string loader=start.Loader;
-            if(loader!=null && File.Exists(loader)) add(folder+"me3.log",()=>Tail(loader,1<<20));
+            if(loader!=null && File.Exists(loader)) parts.Add(new Part{Name=folder+"me3.log",Load=()=>OtherMods.Hidden(Clean(Tail(loader,1<<20),root,players))});
         };
         Func<Session,string> coop=start=>{
             string path=start.PathOf(Session.Files[0]);
@@ -488,6 +488,7 @@ static class Support
         head.AppendLine("Clock    "+DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff",CultureInfo.InvariantCulture)+" UTC, this PC is at UTC"+DateTime.Now.ToString("zzz",CultureInfo.InvariantCulture));
         head.AppendLine("State    "+note);
         head.AppendLine("Start    "+last.Words(false,false)+(last.Silent?" (the MOD wrote no log in it)":""));
+        head.Append(OtherMods.Report(last.PathOf(OtherMods.Said)));
         var faults=last.Faults();
         if(faults==null) head.AppendLine("Crash    Windows does not tell");
         else if(faults.Count==0) head.AppendLine("Crash    none that Windows knows of");

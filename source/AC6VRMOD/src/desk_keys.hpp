@@ -43,10 +43,12 @@ struct DeskKeys {
     // Closer to the stick than that, over AUTO SCAN and REPAIR KIT, one thing tells the two apart: who has the finger straight down over a
     // cap has turned the wrist so that no stick can be gripped.
     static constexpr float reach=.055f,atStick=.075f,over=.020f,high=.052f,down=.88f,onStick=.035f;
+    static constexpr float lightly=.50f;    // of the trigger: a finger that lies on it and presses it so far is one that rests there (FingerPoint)
     static bool meant(const HandInput& h,const Stands& at,float slide=0){
         GlovePose g;
         g.update(h,at.seen);
-        if(!g.visible || g.index>.45f) return false;                // the trigger is pulled: that hand means the stick
+        if(!g.visible || (h.touch>0?h.trigger>lightly:g.index>.45f)) return false;     // the trigger is pulled: that hand means the stick
+        g.index=GlovePose::pointing(h,g.index);
         const Vec tip=Ignition::fingertip(g,1),s=minus(at.hand(h,1,slide),plus(grips[1],{slide,0,0}));
         float nearest=1;
         bool above=false;

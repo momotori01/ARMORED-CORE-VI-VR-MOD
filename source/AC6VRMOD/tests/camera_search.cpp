@@ -92,6 +92,20 @@ int main() {
         // the same as every block in every picture finds, in whatever order pictures come
         check(dark.ask(o, false) == 0 && dark.walks == 1 && dark.scenes == 1, "off: one walk and the scene, always");
     }
+    {   // pictures with a scene, but no thing in it (scene_step.hpp, Stage)
+        Order o;
+        Picture full = picture(700, 20), empty = picture(300, 0, 2), dark = picture(300, 0), one = picture(300, 1);
+        check(empty.ask(o) == 2 && empty.ask(o) == 2 && o.bare() == 0, "no size is known: nobody can tell");
+        check(full.ask(o) == 6 && o.bare() == 0, "full");
+        for (unsigned i = 1; i <= 50; ++i) check(empty.ask(o) == 2 && o.bare() == i, "one after the other");
+        check(one.ask(o) == 1 && o.bare() == 0, "one thing ends it");
+        check(empty.ask(o) == 2 && o.bare() == 1 && dark.ask(o) == 0 && o.bare() == 0, "no camera at all is no empty scene");
+        check(empty.ask(o) == 2 && o.bare() == 1 && empty.ask(o, false) == 2 && o.bare() == 0, "switched off: nobody can tell");
+        Order two;                          // things of another size: found by the walk over all
+        Picture other;
+        for (int i = 0; i < 8; ++i) other.blocks.push_back({768, true});
+        check(full.ask(two) == 6 && empty.ask(two) == 2 && two.bare() == 1 && other.ask(two) == 6 && two.bare() == 0, "another size");
+    }
     {   // the line for the log
         Order o;
         char line[320];

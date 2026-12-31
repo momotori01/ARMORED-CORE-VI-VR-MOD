@@ -49,6 +49,7 @@ struct VoiceSteam::State {
     std::array<Identity,3> identities{};
     ULONGLONG nextAccept{};
 
+    void* (*steamUser)(){};
     bool (*loggedIn)(void*){};
     UserId (*current)(void*){};
     void (*setId)(Identity*,UserId){};
@@ -64,7 +65,6 @@ struct VoiceSteam::State {
         module=GetModuleHandleW(L"steam_api64.dll");
         int step=0;         // for the log: which one is not there, 0 the module
         const auto resolveProc=[&](HMODULE from,const char* name,auto& target){++step;return ac6::resolveProc(from,name,target);};
-        void* (*steamUser)(){};
         void* (*messages)(){};
         if(!module ||
            !resolveProc(module,"SteamAPI_SteamUser_v021",steamUser) ||
@@ -84,9 +84,10 @@ struct VoiceSteam::State {
         if(!api) voiceTally().trouble(Trouble::Steam,step+1);
         return api!=nullptr;
     }
-    void signedOff() const {voiceTally().trouble(VoiceTally::Trouble::SignedOff,!user?1:!loggedIn(user)?2:3);}
+    void signedOff() const {voiceTally().trouble(VoiceTally::Trouble::SignedOff,!user || steamUser()!=user?1:!loggedIn(user)?2:3);}
     bool valid() const {
-        return user && GetModuleHandleW(L"steam_api64.dll")==module &&
+        // Asked for anew every time: when the game ends it puts Steam away while this thread still runs, and the old one must not be called then.
+        return user && GetModuleHandleW(L"steam_api64.dll")==module && steamUser()==user &&
                loggedIn(user) && current(user)==local;
     }
     const Identity* allowed(UserId id) const {

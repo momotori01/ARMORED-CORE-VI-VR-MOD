@@ -44,13 +44,13 @@ int main(int argc,char** argv){
         p.checkpoint();check(is(p.resume(),Power::running,Why::midway),"Chapter 1-1: resume without startup");
         check(is(p.again(),Power::cold,Why::table),"Chapter 1-1: start over after checkpoint");
     }
-    // The 59 of the story: 5 that are under way, 24 powered landings, 30 startup sequences.
-    const int under[]={3230,5040,6000,6020,7940},
+    // The 59 of the story: 6 that are under way, 24 powered landings, 29 startup sequences.
+    const int under[]={3230,5040,6000,6020,7930,7940},
         landed[]={2050,2055,2080,2211,2220,2230,2250,3011,3030,3320,3420,3430,4030,
             4035,4100,5010,5020,5050,5100,5105,6010,7950,7980,7990},
         standing[]={2010,2020,2025,2030,2060,2100,2120,2140,2170,2180,2200,2240,3043,3500,
-            4000,4010,4015,4020,4021,4026,4110,4200,5030,5110,7900,7910,7920,7930,7960,7970};
-    check(std::size(under)==5 && std::size(landed)==24 && std::size(standing)==30,"59 missions");
+            4000,4010,4015,4020,4021,4026,4110,4200,5030,5110,7900,7910,7920,7960,7970};
+    check(std::size(under)==6 && std::size(landed)==24 && std::size(standing)==29,"59 missions");
     int running=0;
     for(int m=firstMission;m<9000;++m){
         const auto in=[m](const auto& a){return std::find(std::begin(a),std::end(a),m)!=std::end(a);};
@@ -58,7 +58,7 @@ int main(int argc,char** argv){
         running+=on;
         if(on!=(in(under) || in(landed)) || (on && in(standing))){printf("mission %d ",m);check(false,"its power");}
     }
-    check(running==29,"29 begin running");
+    check(running==30,"30 begin running");
     p.toGarage();check(is(p.enter(9203),Power::running,Why::table) ,"training");
     p.toGarage();check(is(p.enter(9331),Power::running,Why::table),"arena, the last number");
     p.toGarage();check(is(p.enter(9332),Power::cold,Why::table),"after the arena");

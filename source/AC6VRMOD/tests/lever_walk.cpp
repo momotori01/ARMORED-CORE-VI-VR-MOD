@@ -47,70 +47,84 @@ struct Hand {
     float rest(float seconds){return go(tilt,seconds);}
 };
 XrVector2f by(XrVector2f way,float degrees){return {way.x*degrees,way.y*degrees};}
-// Up to 3 degrees nothing, from 4.2 on it goes, whatever the way; and what goes to the game is one or the other, never what it takes for nothing.
+// The stages of the left stick (BACKLOG 246), and the angle at which the AC starts, and inside which it stops.
+struct At {int stage;float hz;XrVector2f way;float edge;Hand hand() const {Hand h(hz);h.levers.side[0].stage=h.levers.side[0].acts=leverfeel::stage(0,stage);return h;}};
+float edgeOf(int stage,XrVector2f way){return 1+leverfeel::stage(0,stage).edge*(1/std::hypot(way.x/Handle::sideFull,way.y/Handle::end(way.y))/degree-1);}
+template<class What> bool each(What&& what){
+    for(int stage=0;stage<4;++stage) for(float hz:rates) for(auto way:ways) if(!what(At{stage,hz,way,edgeOf(stage,way)})) return false;
+    return true;
+}
+// Inside its edge nothing, just past it the AC goes, whatever the way; and what goes to the game is one or the other, never what it takes for nothing.
 bool starts(){
-    for(float hz:rates) for(auto way:ways){
-        for(float d:{.5f,1.f,2.f,3.f}){Hand h(hz);h.go(by(way,d),.1f);REQUIRE(h.says()==0);}
-        for(float d:{4.2f,6.f,9.f,30.f}){Hand h(hz);h.go(by(way,d),.1f);REQUIRE(h.says()>goesAt);}
-        Hand h(hz);float was=0;
-        for(int k=0;k<300;++k){h.tilt=by(way,k*.1f);const float s=h.step();REQUIRE((s==0 || s>goesAt) && s<=1.0001f && s>=was-1e-4f);was=s;}
+    return each([](const At& a){
+        for(float d:{.5f,1.f,a.edge-.3f}){auto h=a.hand();h.go(by(a.way,d),.1f);REQUIRE(h.says()==0);}
+        for(float d:{a.edge+.3f,a.edge+2,a.edge+5,50.f}){auto h=a.hand();h.go(by(a.way,d),.1f);REQUIRE(h.says()>goesAt);}
+        auto h=a.hand();float was=0;
+        for(int k=0;k<450;++k){h.tilt=by(a.way,k*.1f);const float s=h.step();REQUIRE((s==0 || s>goesAt) && s<=1.0001f && s>=was-1e-4f);was=s;}
         REQUIRE(was>.999f);
-        const auto s=h.levers.says(0),due=Handle::straight({way.x/Handle::sideFull,way.y/Handle::end(way.y)});        // the way of the stick itself (lever_angle)
+        const auto s=h.levers.says(0),due=Handle::straight({a.way.x/Handle::sideFull,a.way.y/Handle::end(a.way.y)});       // the way of the stick itself (lever_angle)
         REQUIRE(std::abs(s.x*due.y-s.y*due.x)<2e-3f*std::hypot(due.x,due.y) && s.x*due.x+s.y*due.y>0);
-    }
-    return true;
+        return true;
+    });
 }
-// Once it goes it goes on, with any lean over the last degree or so and however long that is held: the middle does not creep up to it.
+// Once it goes it goes on, with any lean outside its edge and however long that is held: the middle does not creep up to it.
 bool goes(){
-    for(float hz:rates) for(auto way:ways) for(float d:{4.f,6.f,9.f,13.f,25.f}){
-        Hand h(hz);
-        h.go(by(way,22),.15f);REQUIRE(h.go(by(way,d),.15f)>goesAt);
-        const float first=h.says();
-        REQUIRE(h.rest(60)>goesAt && std::abs(h.says()-first)<1e-3f);
-        for(float less:{3.f,1.7f}){Hand k(hz);k.go(by(way,22),.15f);REQUIRE(k.go(by(way,less),.1f)>goesAt && k.rest(.08f)>goesAt);}
-    }
-    return true;
-}
-// From one way to another right through the middle, as a pilot dodges: no picture in between says nothing.
-bool turns(){
-    for(float hz:rates) for(auto a:ways) for(auto b:ways) for(float seconds:{.08f,.15f,.3f,.45f}){
-        Hand h(hz);h.go(by(a,15),.1f);
-        const float least=h.go(by(b,15),seconds);
-        REQUIRE(least>goesAt);
-        const auto s=h.levers.says(0);REQUIRE(s.x*b.x+s.y*b.y>goesAt);
-    }
-    return true;
-}
-// The original centre crossing and open hand still stop as before.
-// Inside the start threshold a stationary residual lean now stops too.
-bool stops(){
-    float latest=0;
-    for(float hz:rates) for(auto way:ways) for(auto off:ways) for(float left:{0.f,1.f,1.5f,2.f,3.f}){
-        Hand h(hz);h.go(by(way,20),.15f);h.rest(.5f);h.go(by(off,left),.15f);
-        if(left>1){
-            REQUIRE(h.rest(.24f)>goesAt);
-            int frames=0;
-            while(h.step()>0 && frames<int(hz)) ++frames;
-            REQUIRE(frames/hz<.12f && h.says()==0 && h.rest(.35f)==0);
-            h.go(by(off,4.3f),.08f);REQUIRE(h.says()>goesAt);
-            h.raw[0].pressure=0;REQUIRE(h.step()==0);
-            continue;
+    return each([](const At& a){
+        for(float d:{a.edge+.2f,a.edge+2,a.edge+5,25.f}){
+            auto h=a.hand();
+            h.go(by(a.way,22),.15f);REQUIRE(h.go(by(a.way,d),.15f)>goesAt);
+            const float first=h.says();
+            REQUIRE(h.rest(20)>goesAt && std::abs(h.says()-first)<1e-3f);
         }
-        int n=0;while(h.step()>0 && n<int(hz)) ++n;
-        latest=std::max(latest,n/hz);
-        REQUIRE(n/hz<.15f && h.rest(5)==0 && h.says()==0);
-        h.go(by(way,4.3f),.08f);REQUIRE(h.says()>goesAt);
-    }
+        return true;
+    });
+}
+// From one way to another right through the middle, as a pilot dodges: no picture in between says nothing, as long as the hand is not in there for .3 s.
+bool turns(){
+    return each([](const At& a){
+        for(auto b:ways) for(float seconds:{.08f,.15f,.3f}){
+            auto h=a.hand();h.go(by(a.way,15),.1f);
+            const float least=h.go(by(b,15),seconds);
+            REQUIRE(least>goesAt);
+            const auto s=h.levers.says(0);REQUIRE(s.x*b.x+s.y*b.y>goesAt);
+        }
+        return true;
+    });
+}
+// It stops when the hand has been inside the edge for .3 s, wherever in there and whatever it does there; till then it goes on. Once outside, that time begins anew.
+bool stops(){
+    float latest=0,soonest=1;
+    const bool ok=each([&](const At& a){
+        for(auto off:ways) for(float part:{0.f,.3f,.6f,.85f}){
+            const float there=part*edgeOf(a.stage,off);
+            auto h=a.hand();h.go(by(a.way,20),.15f);h.rest(.5f);h.tilt=by(off,there);
+            int n=0;while(h.step()>0 && n<int(a.hz)) ++n;
+            latest=std::max(latest,(n+1)/a.hz);soonest=std::min(soonest,(n+1)/a.hz);
+            REQUIRE(h.rest(3)==0 && h.says()==0);
+            h.go(by(a.way,a.edge+.3f),.02f);REQUIRE(h.says()>goesAt);
+        }
+        // It moves about in there all the time.
+        auto h=a.hand();h.go(by(a.way,15),.1f);
+        float inside=0;
+        for(int k=0;k<int(a.hz) && (k==0 || h.says()>0);++k){const float t=k/a.hz;h.tilt=by(a.way,a.edge*.8f*std::sin(25*t));h.step();inside=(k+1)/a.hz;}
+        REQUIRE(h.says()==0 && inside<.34f);
+        // Never there for so long at a time: it never stops. In and out for 10 s.
+        auto k=a.hand();k.go(by(a.way,15),.1f);
+        for(int j=0;j<20;++j){REQUIRE(k.go({},.02f)>goesAt && k.rest(.22f)>goesAt && k.go(by(a.way,a.edge+1),.02f)>goesAt && k.rest(.03f)>goesAt);}
+        return true;
+    });
+    if(!ok) return false;
+    REQUIRE(soonest>.29f && latest<.33f);
     Hand h;h.go({0,15},.1f);h.raw[0].pressure=0;h.step();
-    const auto pad=typeA(h.levers,{});REQUIRE(!h.levers.side[0].latched && !pad.sThumbLX && !pad.sThumbLY);
+    const auto pad=typeA(h.levers,{});REQUIRE(!h.levers.side[0].latched && !pad.sThumbLX && !pad.sThumbLY);                 // an open hand stops at once
     h.raw[0].pressure=1;h.step();REQUIRE(h.levers.side[0].latched && h.says()==0);            // the next grip begins anew
-    std::printf("  it stops %.2f s after the hand is back at the latest\n",double(latest));
+    std::printf("  it stops %.2f to %.2f s after the hand has come back in\n",double(soonest),double(latest));
     return true;
 }
 // A hand that rests on the stick trembles, slides and presses buttons: the AC stands. In 624 s of a session a finger that pulled the trigger had turned
 // it by 2 to 3 degrees.
 bool stands(){
-    for(float hz:rates) for(auto way:ways) for(float turned:{2.f,3.f}){
+    for(float hz:rates) for(auto way:ways) for(float turned:{2.f,2.8f}){
         Hand h(hz);float most=0;
         const auto step=[&](XrVector2f to,float seconds){h.go(to,seconds);most=std::max(most,h.says());};
         h.rest(.5f);
@@ -141,52 +155,36 @@ bool wakes(){
     return true;
 }
 // Dark, unseen, thumbs, and the pad: what says nothing says nothing, and a full lean is a full stick.
-bool stillStop(){
-    int trials=0;
-    for(float hz:rates)for(auto dir:ways){
-        Hand h(hz);
-        h.go(by(dir,12),.12f);
-        REQUIRE(h.go(by(dir,1.6f),.15f)>goesAt);
-        // 0.2 degrees/s. No picture of a slow drift or a circular strafe may go idle.
-        REQUIRE(h.go(by(dir,2.8f),6.f)>goesAt);
-        for(int j=0;j<int(3*hz);++j){
-            float a=j*.32f/hz;
-            h.tilt={2.4f*std::cos(a),2.4f*std::sin(a)};
-            REQUIRE(h.step()>goesAt);
+bool counts(){
+    using leverfeel::stage;
+    for(int s=0;s<4;++s) for(float hz:rates){
+        const auto& at=stage(0,s);
+        for(float nearer:{1.f,.6f}){
+            Walk w{};
+            const float in=at.edge*nearer*.6f,out=at.edge*nearer*1.01f;
+            const auto test=[&](float way,bool seen,float dt){w.step({0,way},seen,dt,at,nearer);return w.says({0,way},at,nearer).y;};
+            REQUIRE(test(in,true,1/hz)==0 && test(std::nextafter(at.edge*nearer,1.f),true,1/hz)>goesAt);
+            for(int k=0;k<int(.25f*hz);++k) REQUIRE(test(in,true,1/hz)>goesAt);
+            // Nobody sees the hand, or a picture took long: that is no time in there. It does not begin anew either.
+            for(int k=0;k<int(hz);++k) REQUIRE(test(in,false,1/hz)>goesAt);
+            for(int k=0;k<9;++k) REQUIRE(test(in,true,.12f)>goesAt);
+            int n=0;while(test(in,true,1/hz)>0 && n<200) ++n;
+            REQUIRE((n+1)/hz<.09f);
+            // Out for one picture: from the beginning.
+            REQUIRE(test(out,true,1/hz)>goesAt);
+            for(int k=0;k<int(.27f*hz);++k) REQUIRE(test(in,true,1/hz)>goesAt);
+            REQUIRE(test(out,true,1/hz)>goesAt);
+            for(int k=0;k<int(.27f*hz);++k) REQUIRE(test(in,true,1/hz)>goesAt);
+            // Right through the middle: it has the way that it had.
+            Walk m{};
+            m.step({0,.5f},true,1/hz,at,nearer);m.step({0,.004f*nearer},true,1/hz,at,nearer);
+            REQUIRE(m.says({0,.004f*nearer},at,nearer).y>goesAt);
+            m.step({0,-.05f*nearer},true,1/hz,at,nearer);REQUIRE(m.says({0,-.05f*nearer},at,nearer).y<-goesAt);
+            // Back there by itself, for nobody sees the hand any more.
+            for(int k=0;k<int(.13f*hz)+1;++k) m.step({},false,1/hz,at,nearer);
+            REQUIRE(m.says({},at,nearer).y==0);
         }
-        for(int j=0;j<4;++j){
-            h.go(by(dir,2.2f),.06f);REQUIRE(h.rest(.20f)>goesAt);
-            REQUIRE(h.go(by(dir,2.65f),.03f)>goesAt);
-            REQUIRE(h.rest(.20f)>goesAt);
-        }
-        // Measured and contiguous, strictly inside. The exact threshold
-        // and the smallest representable step above it both keep walking.
-        Walk w{};
-        const XrVector2f inner{0,Walk::start-.0001f},lean{0,.041f};
-        auto test=[&](float way,bool seen,float dt){w.step({0,way},lean,seen,dt);return w.says({0,way}).y;};
-        for(float way:{Walk::start,std::nextafter(Walk::start,1.f),.5f}){
-            for(int j=0;j<int(hz*3);++j)REQUIRE(test(way,true,1/hz)>goesAt);
-            for(int j=0;j<int(.23f*hz);++j)REQUIRE(test(inner.y,true,1/hz)>goesAt);
-        }
-        for(int j=0;j<int(hz);++j) REQUIRE(test(inner.y,false,1/hz)>goesAt);
-        for(int j=0;j<int(.24f*hz);++j)REQUIRE(test(inner.y,true,1/hz)>goesAt);
-        REQUIRE(test(inner.y,true,.12f)>goesAt);
-        const int n=int(std::ceil(hz*.30f-1.e-5f));
-        for(int j=0;j<n;++j)REQUIRE(test(inner.y,true,1/hz)>goesAt);
-        REQUIRE(test(inner.y,true,1/hz)==0);
-        REQUIRE(test(inner.y,true,1/hz)==0 && test(Walk::start,true,1/hz)>goesAt);
-        Hand noise(hz);
-        noise.go(by(dir,15),.1f);noise.go(by(dir,2.4f),.1f);
-        for(int j=0;j<int(.75f*hz);++j){
-            const float t=j/hz;
-            noise.tilt=by(dir,2.4f+.036f*std::sin(62.83f*t));
-            if(j<.25f*hz) REQUIRE(noise.step()>goesAt);
-            else noise.step();
-        }
-        REQUIRE(noise.says()==0);
-        ++trials;
     }
-    std::printf("  %d direction/rate cases, motion, threshold, tracking loss, 300 ms and restart OK\n",trials);
     return true;
 }
 bool others(){
@@ -220,7 +218,7 @@ bool right(){
 int main(){
     bool ok=true;
     const auto run=[&](const char* name,bool (*test)()){const bool good=test();std::printf("%-8s %s\n",name,good?"ok":"FAILED");ok=ok && good;};
-    run("starts",starts);run("goes",goes);run("turns",turns);run("stops",stops);run("stands",stands);run("wakes",wakes);run("others",others);run("right",right);run("still",stillStop);
+    run("starts",starts);run("goes",goes);run("turns",turns);run("stops",stops);run("stands",stands);run("wakes",wakes);run("others",others);run("right",right);run("counts",counts);
     std::printf(ok?"lever walk OK\n":"lever walk FAILED\n");
     return ok?0:1;
 }

@@ -45,9 +45,9 @@ struct VoicePanel {
             const auto& g=poses[side];
             const bool thumb=i>=2;
             std::optional<Vec> tip_;
-            // The thumb of a hand whose index finger points somewhere hangs beside it and means nothing.
+            // The thumb of a hand whose index finger points somewhere hangs beside it and means nothing. One that lies on its trigger points at nothing by that.
             if(!thumb) tip_=Ignition::point(g,side,owner==i);
-            else if(owner!=side && !Ignition::point(g,side) && g.visible && g.basis.usable() && g.actuator[3]==0 && g.grip>=0 && g.grip<=1) tip_=minus(AuxSwitches::thumbtip(g,side),held[side]);
+            else if(owner!=side && (g.both || !Ignition::point(g,side)) && g.visible && g.basis.usable() && g.actuator[3]==0 && g.grip>=0 && g.grip<=1) tip_=minus(AuxSwitches::thumbtip(g,side),held[side]);
             if(tip_ && (!finite(*tip_) || taken[side])) tip_.reset();
             if(!tip_){
                 flicks[size_t(i)].gone();

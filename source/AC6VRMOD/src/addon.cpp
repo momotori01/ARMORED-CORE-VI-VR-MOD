@@ -127,6 +127,7 @@
 #include "choice_test.hpp"
 #include "ac6_scene.hpp"
 #include "scene_copy.hpp"
+#include "camera_search.hpp"
 #include "seat_start.hpp"
 #include "page_wait.hpp"
 #include "slow_motion.hpp"
@@ -1611,8 +1612,9 @@ void speakInLobby(bool ended){
     // Where a voice is lost (voice_tally.hpp). The four letters are those of "Co-op link:".
     if(const auto f=ac6::voiceTally().fault(GetTickCount64())) LOGI("Lobby voice: trouble: %s, code=%d times=%u",ac6::VoiceTally::name(f->what),f->code,f->times);
     if(const auto n=ac6::voiceTally().tell(GetTickCount64())){
-        LOGI("Lobby voice: own: microphone=%u none=%u raw=%.4f volume=%.1f goes out=%.4f | here: VOL=%.2f mute=%d master=%.2f game=%.3f plays=%.4f no room=%u | ticks=%u slow=%u longest=%.0f ms ahead=%u | speech=%.4f lifted=%.2f | echo left out=%u way=%u ms x%.3f",
-             n->mic,n->none,n->raw,v.send,n->out,n->volume,n->mute,n->lever,n->game,n->all,n->full,n->ticks,n->slow,n->longest,n->ahead,n->level,n->lift,n->back,n->delay,n->path);
+        LOGI("Lobby voice: own: microphone=%u none=%u raw=%.4f volume=%.1f goes out=%.4f | here: VOL=%.2f mute=%d master=%.2f game=%.3f plays=%.4f no room=%u | ticks=%u slow=%u longest=%.0f ms ahead=%u | speech=%.4f lifted=%.2f | echo left out=%u way=%u ms x%.3f | taken off: %s, in %u blocks by %.0f dB",
+             n->mic,n->none,n->raw,v.send,n->out,n->volume,n->mute,n->lever,n->game,n->all,n->full,n->ticks,n->slow,n->longest,n->ahead,n->level,n->lift,n->back,n->delay,n->path,
+             n->source==2?"all that the PC plays":n->source?"the voices alone":"nothing",n->echoes,n->cleaned());
         for(const auto& f:n->friends) if(f.id)
             LOGI("Lobby voice: %04X: sent=%u refused=%u result=%d radio off=%u | came=%u other=%u played=%u gaps=%u late=%u raw=%.4f volume=%.1f heard=%.4f | speech=%.4f lifted=%.2f",
                  recordTag(f.id),f.sent,f.refused,f.result,f.off,f.came,f.other,f.played,f.gaps,f.late,f.raw,f.gain,f.heard,f.level,f.lift);
@@ -2315,7 +2317,8 @@ void followScene(){
     }();
     if(!enabled) return;
     const auto now=GetTickCount64();
-    const auto seen=reader.read(mem::process());
+    auto seen=reader.read(mem::process());
+    seen.bare=ac6::camerasearch::order.bare();
     sceneNow=seen;
     static scene::Hands hands;
     scene::piloted.store(hands.step(seen,now,ac6::coopAir().own().down),std::memory_order_relaxed);
@@ -2346,6 +2349,11 @@ void followScene(){
     if(itself>=0 && (itself!=played || seen.cutscene!=cutscene) && roles++<200)
         LOGI("Cutscene: %08d the AC itself=%d from the seat=%d at=%llu",seen.cutscene,itself,step.riding,now);
     played=itself;
+    // Nothing is drawn around the seat (scene_step.hpp, Stage).
+    static bool bare=false;
+    static unsigned bares=0;
+    if(follower.bare()!=bare && (bare=!bare) && bares++<200)
+        LOGI("Cutscene: %08d nothing is drawn around the seat, the game's own camera from here pictures=%u at=%llu",seen.cutscene,seen.bare,now);
     cutscene=seen.cut?seen.cutscene:0;
     static int logged=-1;
     static unsigned lines=0;
@@ -2673,6 +2681,7 @@ options::Set pauseSettings(bool normal){
     for(const auto row:options::kOrder) if(options::choiceOf(row)) s.there[size_t(row)]=cabin && options::madeRow(row);
     if(desktop) s.there[options::PitchLock]=false;    // on the monitor nothing is locked
     s.there[options::StickDetach]=s.there[options::StickDetach] && s.there[options::StickTurn];     // for hands on control sticks
+    s.there[options::SenseLeft]=s.there[options::SenseRight]=s.there[options::SenseLeft] && s.there[options::StickTurn];
     s.there[options::Light]=!desktop && (display || testEyes.on());
     s.on[options::Light]=uint8_t(light::level());
     s.there[options::Cutscenes]=cabin && !desktop && options::madeRow(options::Cutscenes);   // on the monitor they are the game's own picture
@@ -3128,7 +3137,7 @@ std::optional<markercompass::Plane> compassPlane(const Pair& pair){
     const auto p=desktop::pins(false,(e.r-e.l)/(e.u-e.d));
     return p.count?markercompass::onWindow(pair,p.part[p.count-1],p.lift):std::nullopt;
 }
-// The game's window beside the headset: what one eye sees (window_mirror.hpp). Without it the window holds the bare
+// The game's window beside the headset: what one eye sees, or the view from between them (window_mirror.hpp). Without it the window holds the bare
 // picture that the second eye was made from. Before the runtime gets its images back.
 void showWindow(const Dx12Frame& f,const Pair* pair,bool stereo){
     static auto& window=*new mirror::Window;  // never taken down: the game's device goes first
@@ -3158,22 +3167,29 @@ void showWindow(const Dx12Frame& f,const Pair* pair,bool stereo){
     if(choice.kind==mirror::Choice::Kind::turns) framecost::variant=wanted;
     if(!stereo || !wanted || display->failed()){
         window.forget();
-        if(choice.kind!=mirror::Choice::Kind::off) window.prepare(to);
+        if(choice.kind!=mirror::Choice::Kind::off) window.prepare(to,choice.between());
         return;
     }
     const framecost::Scope cost{framecost::Gpu::window};
-    const auto shown=pair?display->shown(*pair,choice.eye):std::nullopt;
-    if(!shown){window.again(to);return;}
-    const auto& eye=pair->eye[choice.eye];
-    const bool drawn=window.drawEye(to,{shown->eye,shown->panel,shown->format},eye,shown->pose,shown->size);
+    const bool centre=choice.between() && !window.oneEyeOnly();
+    const int one=choice.between()?0:choice.eye;
+    const auto shown=pair?display->shown(*pair,one):std::nullopt;
+    const auto other=shown && centre?display->shown(*pair,1):std::nullopt;
+    if(!shown || (centre && !other)){window.again(to);return;}
+    const auto eye=centre?mirror::between(*pair,float(f.width)/f.height):pair->eye[one];
+    const bool deep=centre && shown->depth && other->depth;
+    const bool drawn=centre?window.drawBetween(to,{{shown->eye,other->eye},{shown->depth,other->depth},shown->panel,shown->format},*pair,eye,shown->pose,shown->size):
+                            window.drawEye(to,{shown->eye,shown->panel,shown->format},eye,shown->pose,shown->size);
     static int said=-1;
     static uint64_t saidAt{};
     const auto now=GetTickCount64();
-    if(said==int(drawn) || (saidAt && now-saidAt<1000)) return;
-    said=drawn;
+    const int state=int(drawn)|int(centre)<<1|int(deep)<<2;
+    if(said==state || (saidAt && now-saidAt<1000)) return;
+    said=state;
     saidAt=now;
     const auto box=mirror::fit(LONG(f.width),LONG(f.height),mirror::eyeAspect(eye));
-    LOGI("Window mirror: %s eye drawn=%d %.1f left, %.1f right, %.1f up, %.1f down, full %ldx%ld in %ux%u",choice.eye?"right":"left",int(drawn),
+    LOGI("Window mirror: %s drawn=%d %.1f left, %.1f right, %.1f up, %.1f down, full %ldx%ld in %ux%u",
+         centre?deep?"between the eyes, cabin by its depth":"between the eyes, no cabin":one?"right eye":"left eye",int(drawn),
          57.2958*std::atan(-eye.l),57.2958*std::atan(eye.r),57.2958*std::atan(eye.u),57.2958*std::atan(-eye.d),
          box.right-box.left,box.bottom-box.top,f.width,f.height);
 }
@@ -4119,6 +4135,15 @@ void present(api::command_queue* q,api::swapchain* sc,const api::rect*,const api
     if(const int on=display->pitchPut();on>=0){
         changeSetting(options::PitchLock,on,true);
         display->tell(options::told(options::PitchLock,on,ac6::coopnative::japanese(ac6::mem::process())));
+    }
+    if(const int on=display->glassPut();on>=0){
+        changeSetting(options::SeeThrough,on,true);
+        display->tell(options::told(options::SeeThrough,on,ac6::coopnative::japanese(ac6::mem::process())));
+    }
+    for(int side=0;side<2;++side) if(const int stage=display->sensePut(side);stage>=0){
+        const int row=side?options::SenseRight:options::SenseLeft,value=viewchoice::valueOf(stage);
+        changeSetting(row,value,true);
+        display->tell(options::told(row,value,ac6::coopnative::japanese(ac6::mem::process())));
     }
     auto pad=display->pad();
     levelAim(pad);

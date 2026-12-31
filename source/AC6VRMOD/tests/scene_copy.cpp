@@ -303,11 +303,12 @@ void broken() {
 
 // Which cutscenes: a copy is sat in in the story only. Out of the hangar and into the arena the game's own picture stays (the player, 2026-12-25).
 void whichOnes() {
+    static_assert(scene::showsOwnAc(41100010) && !scene::mayUseCopy(41100010) && scene::mayUseCopy(41100000) && scene::mayUseCopy(41100030));   // 236
     static_assert(!scene::mayUseCopy(0) && !scene::mayUseCopy(100000) && !scene::mayUseCopy(200010) && scene::mayUseCopy(250020) && scene::mayUseCopy(3200010));
     for (const int32_t n : scene::kOwnAc) {
         Stage s;
         s.m.set(s.ins + scene::off::Ins_Number, n);
-        const bool optional = n != 100000 && n/100 != 2000;
+        const bool optional = n != 100000 && n != 41100010 && n/100 != 2000;
         if (!scene::fromSeat(n)) continue;          // the openings, by their one value
         scene::Reader with, without;
         with.fits = &scene::copyFits;

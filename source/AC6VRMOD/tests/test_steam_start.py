@@ -171,6 +171,27 @@ def on_off(w, need):
     need(w.do('on') == ['on On'] and w.shot() == there, 'on twice changes nothing')
     need(w.do('off') == ['off Normal'] and w.shot() == w.first, 'off: every file as before, byte for byte')
     need(w.do('off') == ['off Normal'] and w.shot() == w.first, 'off twice changes nothing')
+def other_mods(w, need):
+    """Other mods from Steam, with the window never opened: on at first, so that a loader in the folder Game is let through. Switched off, it is refused, with the way out in the reason."""
+    ini, file = w.mod/'AC6VR.mods.ini', w.game/'dinput8.dll'
+    w.do('on'); file.write_bytes(b'')
+    said = w.play()
+    need(said[0].startswith('question') and 'me3.exe' in said[0], 'a file of the MOD that is missing comes first')
+    parts = {n: b'x' for n in ('me3/bin/me3.exe', 'me3/bin/me3_mod_host.dll', 'me3/bin/me3-launcher.exe', 'AC6VRBoot.dll', 'addons/AC6VR.addon64', 'ReShade64.dll')}
+    parts.update({'ReShade.ini': b'[ADDON]\r\nAddonPath=.\\addons\r\n', 'offline.me3': (TOOLS/'offline.me3').read_bytes()})
+    for n, data in parts.items(): (w.mod/'offline'/n).parent.mkdir(parents=True, exist_ok=True); (w.mod/'offline'/n).write_bytes(data)
+    ini.write_text('MODS=0\nFROM=\n'); w.do('on'); said = w.play()
+    need(said[0].startswith('question') and 'dinput8.dll' in said[0] and 'Other mods' in said[0], 'off: refused, and it says that they can be used together')
+    ini.unlink(); w.do('on'); said = w.play()
+    need(not any('dinput8.dll' in s for s in said) and 'version' in said[0] and not ini.exists(), 'at first: let through, and the next check is asked')
+    (w.base/'Mods').mkdir(); (w.base/'Mods/broken.me3').write_text('[['); w.do('on'); said = w.play()
+    need(not any('broken.me3' in s for s in said) and 'version' in said[0], 'at first: a damaged one that nobody chose does not stop the start')
+    ini.write_text('MODS=1\nFROM='+str(w.base/'Mods/broken.me3')+'\n'); w.do('on'); said = w.play()
+    need('broken.me3' in said[0] and str(w.base) not in said[0], 'on: a damaged one that was chosen does'); ini.unlink()
+    (w.game/'dxgi.dll').write_bytes(b''); w.do('on'); said = w.play()      # still without a choice
+    need('dxgi.dll' in said[0] and 'dinput8.dll' not in said[0] and 'Other mods' not in said[0], 'on: one that draws is still refused'); (w.game/'dxgi.dll').unlink()
+    ini.write_text('MODS=1\nFROM='+str(w.base/'gone.me3')+'\n'); w.do('on'); said = w.play()
+    need('gone.me3' in said[0] and str(w.base) not in said[0], 'on: what was chosen is gone, and it is said by its name')
 def first_time(w, need):
     """Opened for the first time: the mod is on without a press. What the player chooses then stays."""
     ini, settings = w.mod/'AC6VR.launcher.ini', w.mod/'AC6VR.cockpit.ini'
@@ -448,7 +469,7 @@ def signature(w, need):
     (w.game/NAME).write_bytes(w.genuine[:200000]+b'\x01'+w.genuine[200001:])
     need('refused AskSteam' in w.do('on')[0], 'the same with one byte changed is not')
 
-CASES = {'first time': first_time, 'on and off': on_off, 'play with the mod': with_mod, 'off elsewhere': mod_off_elsewhere, 'folder gone': folder_gone, 'program broken': program_broken,
+CASES = {'first time': first_time, 'on and off': on_off, 'other mods': other_mods, 'play with the mod': with_mod, 'off elsewhere': mod_off_elsewhere, 'folder gone': folder_gone, 'program broken': program_broken,
          'install broken': install_broken, 'not started': not_started, 'no headset': no_headset, 'driver stopped': driver_stopped, 'no software': no_steam, 'running': running_already, 'fails': fails, 'normal game starting': normal_starting, 'others ending': others_ending, 'options back': options_back, 'new save': new_save, 'unknown game': unknown_game, 'kept broken': kept_broken,
          'updated': updated, 'verified': verified, 'in use': in_use, 'new program': new_program, 'window open': window_open, 'cannot open': cannot_open, 'foreign': foreign, 'signature': signature,
          **{f'cut on {s}': cut(s, 'on') for s in ('kept', 'written', 'placed')}, 'cut off back': cut('back', 'off'),
@@ -457,7 +478,7 @@ CASES = {'first time': first_time, 'on and off': on_off, 'play with the mod': wi
 def main():
     work = pathlib.Path(tempfile.mkdtemp(prefix='ac6vr steam '))
     try:
-        csc(work, 'harness', 'Harness', HARNESS, *[TOOLS/f for f in ('Launcher.cs', 'Faults.cs', 'SettingsView.cs', 'GuideView.cs', 'GuideText.cs', 'Session.cs', 'SteamStart.cs', 'Graphics.cs', 'GameData.cs', 'GameFiles.cs', 'GamePictures.cs', 'GameDataView.cs', 'GameScripts.cs', 'GameSounds.cs', 'CatchUp.cs', 'HdTextures.cs', 'Support.cs', 'Package.cs')])
+        csc(work, 'harness', 'Harness', HARNESS, *[TOOLS/f for f in ('Launcher.cs', 'Faults.cs', 'OtherMods.cs', 'SettingsView.cs', 'GuideView.cs', 'GuideText.cs', 'Session.cs', 'SteamStart.cs', 'Graphics.cs', 'GameData.cs', 'GameFiles.cs', 'GamePictures.cs', 'GameDataView.cs', 'GameScripts.cs', 'GameSounds.cs', 'CatchUp.cs', 'HdTextures.cs', 'Support.cs', 'Package.cs')])
         csc(work, 'original', 'Original', ORIGINAL)
         def run(name):
             out = []

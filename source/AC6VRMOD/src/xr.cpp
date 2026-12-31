@@ -13,6 +13,7 @@
 #include "game_quality.hpp"
 #include "log.h"
 #include "steam_smoothing.hpp"
+#include "window_mirror.hpp"
 #include <charconv>
 #include <cstring>
 #include <Xinput.h>
@@ -366,6 +367,7 @@ bool Display::open(const ervr::Dx12Frame& f,bool separateHud,const std::wstring&
         };
 #endif
     cockpit.monitorSettings=MonitorSettings::from(GetEnvironmentVariableW);
+    cockpit.depthForWindow=!viewmode::desktop() && mirror::chosen().between();
     if(!cabin.empty() && !cockpit.open(f.device,std::max(target[0].extent.width,target[1].extent.width),
               std::max(target[0].extent.height,target[1].extent.height),format,cabin))
         LOGW("Cockpit resources unavailable, continuing with world only");
@@ -926,8 +928,9 @@ options::Set Display::settings() const {
     const bool cabin=cockpit.ready() && !cockpit.plain;
     s.there[options::Body]=cabin && cockpit.hasPilot() && !(cockpit.starting() && cockpit.showPilot && !cockpit.hasGloves());
     s.there[options::Toggle]=s.there[options::StickPitch]=s.there[options::StickTurn]=cabin && attachedActions;
-    s.there[options::StickDetach]=s.there[options::StickTurn];
+    s.there[options::StickDetach]=s.there[options::SenseLeft]=s.there[options::SenseRight]=s.there[options::StickTurn];
     s.there[options::AllyTag]=cabin;
+    s.there[options::SeeThrough]=cabin;
     s.there[options::Filter]=cabin;
     s.there[options::Startup]=cabin && (gripSpace[0] || gripSpace[1] || viewmode::desktop());
     s.on[options::Body]=cockpit.showPilot;
@@ -1119,9 +1122,11 @@ bool Display::pollReset(){
 #ifdef AC6VR_SIMULATED_XR
         us=simulatedViewUs.value_or(us);
 #endif
+        // A thumb that flies a stick on its glove turns the AC to the right with it: no view is asked for, nor half of one.
+        if(sticksOff()) viewKey.wait();
         const bool held=viewKey.holding();
         const auto waited=viewKey.elapsed(us);
-        if(viewKey.step(us,rightThumb)){
+        if(!sticksOff() && viewKey.step(us,rightThumb)){
             resetView();
             LOGI("View reset by the right thumbstick after a 3 s hold (menu=%d movie=%d ride=%d)",gameMenu,cockpit.cinema,riding);
         }else if(held!=viewKey.holding()){
@@ -1828,6 +1833,8 @@ bool Display::copy(const ervr::Dx12Frame& f,const Pair& pair,int eye,const HudTr
         detachAsked=viewchoice::get(viewchoice::StickDetach)==1;
         if(const bool may=!viewmode::desktop() && !followed;may!=detachMay){detachMay=may;cockpit.detach.begin(may && detachAsked);}
         cockpit.detach.want=detachMay && detachAsked;
+        // Nor is there a choice for those hands: they lean as far as the pad says.
+        for(int i=0;i<2;++i) cockpit.levers.side[i].stage=leverfeel::stage(i,detachMay?viewchoice::stageOf(viewchoice::get(i?viewchoice::SenseRight:viewchoice::SenseLeft)):-1);
         cockpit.systemMay=handsHeard && controllersLive() && !followed && !viewmode::desktop();
         cockpit.track(hands,pair,deck);
         if(cockpit.reboot.obeys) cockpit.ignition.pausePulse=false;
@@ -1989,7 +1996,7 @@ std::optional<Display::Shown> Display::shown(const Pair& pair,int eye) const {
     const auto image=[](const Chain& c){return c.held && c.index<c.images.size()?c.images[c.index].texture:nullptr;};
     if(lost || eye<0 || eye>1 || (copiedEyes&3)!=3 || !pair.sampledTogether(begun) || (transferHud.valid && !(copiedEyes&4))) return {};
     const auto board=hudBoard(pair);
-    Shown out{image(target[eye]),hudStands()?image(target[2]):nullptr,board.pose,board.size,format};
+    Shown out{image(target[eye]),hudStands()?image(target[2]):nullptr,board.pose,board.size,format,cockpit.depthSeen(eye,pair.time)};
     if(!out.eye) return {};
     return out;
 }

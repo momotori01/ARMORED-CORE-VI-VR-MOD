@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 namespace ac6::scene {
 
@@ -36,6 +37,7 @@ struct Reading {
     bool own{};      // that cutscene shows the player's own AC (ac6_scene.hpp, kOwnAc)
     bool away{};     // no seat in the cut in play: it is without the AC, its stage somewhere else; or a copy of it plays there, not the AC the seat is on
     bool guide{};    // a film of the help plays outside a cutscene: a tutorial window lies over the left of the HUD
+    unsigned bare{}; // so many pictures in a row had no thing of the scene in them (camera_search.hpp). 0 as well when nobody knows
 };
 
 // Until the first picture in the eyes, addon.cpp waits for the garage's own field of view: its camera still moves when the
@@ -74,6 +76,30 @@ public:
 // What it says, for the camera hook, which runs on the game's thread.
 inline std::atomic<bool> piloted{true};
 
+// Whether there is anything around the seat. The game sets the stage of a cutscene for its own camera, and in some cuts it draws nothing
+// of the map near the AC: the pilot sat in an empty world (236, 2026-12-31; docs/cutscene_list.md). In what was measured that day, the
+// stretches with a stage had at most 13 pictures without a thing in 5 s, the empty ones 327 to 376 of 376.
+// One answer for a stretch, that is, for the cuts from the seat that follow each other: the game's picture, once taken, stays to its end.
+class Stage {
+    bool in{}, waits{}, gone{};
+    unsigned from{};
+public:
+    static constexpr unsigned kBare = 40;   // pictures, half a second
+    // wanted: this cut is one for the seat. bare: Reading::bare. camera: the game's own picture stands now.
+    [[nodiscard]] bool step(bool wanted, unsigned bare, bool camera) noexcept {
+        if (!wanted) { *this = {}; return false; }
+        if (!std::exchange(in, true)) {
+            from = bare;                    // what was empty before says nothing about this cut
+            waits = camera && bare;         // but out of an empty picture nobody is put into the seat before there is something to see
+        }
+        if (bare < from) from = 0;
+        if (!bare) waits = false;
+        if (bare - from >= kBare) gone = true;
+        return !gone && !waits;
+    }
+    [[nodiscard]] bool left() const noexcept { return gone; }
+};
+
 enum class Edge : uint8_t { none, on, off };
 
 struct Step {
@@ -95,6 +121,7 @@ class Director {
     bool begins{};  // it is the opening of a sortie
     uint64_t seenCut{}, seenKnown{}, seenGuide{};
     Ground ground;
+    Stage stage;
 public:
     struct Config {
         uint32_t hold = 120;      // ms without the cut camera before the cabin returns (cut to cut)
@@ -105,6 +132,8 @@ public:
         bool cabin = true;        // there is a cockpit. false (the normal view): a ride ends at once, in the cinema
     };
     [[nodiscard]] bool inCinema() const noexcept { return cinema; }
+    // A cut for the seat is the game's own picture, for nothing is drawn around the seat (Stage). For the log.
+    [[nodiscard]] bool bare() const noexcept { return stage.left(); }
 
     Step step(const Reading& r, uint64_t ms, Config c = {}) noexcept {
         Step s;
@@ -127,13 +156,14 @@ public:
             const bool start = c.open && c.cabin && r.own && scene::opening(r.cutscene);
             if (!(cinema || riding) || (shown && r.cutscene && r.cutscene != shown)) {
                 shown = r.cutscene;
+                stage = {};
                 begins = start;
                 seat = start || (c.ride && c.cabin && r.own && r.cutscene!=100000); // garage departure always keeps its camera
             } else if (!shown) {
                 shown = r.cutscene;
                 if (start) begins = seat = true;    // its number came a picture or two late
             }
-            const bool sits = seat && (begins || !r.away);
+            const bool sits = seat && (begins || stage.step(!r.away, r.bare, cinema));
             if (sits != riding || cinema == sits) {
                 riding = sits;
                 if (cinema == riding) {
@@ -144,6 +174,7 @@ public:
         } else if ((cinema || riding) && ms - seenCut >= c.hold) {
             if (cinema) s.cinema = Edge::off;
             cinema = riding = false;
+            stage = {};
         }
         if (riding && !c.cabin) {
             riding = false;

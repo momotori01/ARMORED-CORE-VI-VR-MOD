@@ -2,6 +2,11 @@
 // Every WinMM call and Steam module lookup below resolves to a local function.
 #include <windows.h>
 #include <mmsystem.h>
+#include <objbase.h>
+#include <mmreg.h>
+#include <audioclient.h>
+#include <mmdeviceapi.h>
+#include <wrl/client.h>
 #include <cstring>
 #include <deque>
 #include <cstdio>
@@ -73,7 +78,7 @@ void complete(short value,bool partial=false){
 MMRESULT write(HWAVEOUT,WAVEHDR* b,UINT){
     ENSURE(b->dwBufferLength==3840 && !(b->dwFlags&WHDR_INQUEUE));
     const auto* p=reinterpret_cast<const short*>(b->lpData);
-    left=float(p[1500]);right=float(p[1501]);++plays;
+    left=float(p[1308]);right=float(p[1309]);++plays;       // where the tone of complete() is up, 10 ms later than it came in
     if(full){
         ENSURE(queued<outputs.size());outputs[queued++]=b;
         b->dwFlags=WHDR_PREPARED|WHDR_INQUEUE;
@@ -94,6 +99,9 @@ MMRESULT closeIn(HWAVEIN){++stops;return 0;}
 MMRESULT closeOut(HWAVEOUT){--speakers;return 0;}
 HMODULE module(LPCWSTR){return missing?nullptr:reinterpret_cast<HMODULE>(&marker);}
 ULONGLONG clockMs(){return 100;}
+// What this PC plays while the test runs is no part of it: Windows does not give it, and the radio goes by the voices alone.
+unsigned mixes{};
+HRESULT noMix(REFCLSID,IUnknown*,DWORD,REFIID,void**){++mixes;return E_NOTIMPL;}
 FARPROC symbol(HMODULE,LPCSTR);
 }
 #define waveInOpen fake::micOpen
@@ -113,6 +121,7 @@ FARPROC symbol(HMODULE,LPCSTR);
 #define GetModuleHandleW fake::module
 #define GetProcAddress fake::symbol
 #define GetTickCount64 fake::clockMs
+#define CoCreateInstance fake::noMix
 #include "../src/voice_device.cpp"
 #include "../src/voice_steam.cpp"
 
@@ -123,12 +132,14 @@ Message message{};
 Packet incoming{};
 bool pending{};
 void* api(){return &marker;}
-bool login(void*){return logged;}
-Id current(void*){return 10;}
+bool away{};        // the game has put Steam away: it hands out nothing more, and nothing of it may be called
+void* user(){return away?nullptr:&marker;}
+bool login(void*){ENSURE(!away);return logged;}
+Id current(void*){ENSURE(!away);return 10;}
 void set(Identity* a,Id id){std::memcpy(a->storage,&id,sizeof(id));}
 Id get(const Identity* a){Id id;std::memcpy(&id,a->storage,sizeof(id));return id;}
 bool accept(void*,const Identity* a){ENSURE(get(a)>=20 && get(a)<=40);return true;}
-bool disconnect(void*,const Identity*,int c){ENSURE(c==0x4163);++channels;return true;}
+bool disconnect(void*,const Identity*,int c){ENSURE(!away && c==0x4163);++channels;return true;}
 int answer=1;       // what Steam says to a message
 int post(void*,const Identity* a,const void* data,std::uint32_t size,int flags,int channel){
     ENSURE(size==Packet{}.size() && flags==5 && channel==0x4163);
@@ -151,7 +162,7 @@ template<class F> FARPROC cast(F func){
 FARPROC symbol(HMODULE h,LPCSTR name){
     ENSURE(h==module(nullptr));
 #define MAP(label,fn) if(!std::strcmp(name,"SteamAPI_" label)) return cast(&fn)
-    MAP("SteamUser_v021",api);
+    MAP("SteamUser_v021",user);
     MAP("ISteamUser_BLoggedOn",login);
     MAP("ISteamUser_GetSteamID",current);
     MAP("SteamNetworkingMessages_SteamAPI_v002",api);
@@ -165,8 +176,11 @@ FARPROC symbol(HMODULE h,LPCSTR name){
 #undef MAP
     return nullptr;
 }
-void loopback(Id from){
-    incoming=sent[0];message.payload=incoming.data();message.length=static_cast<int>(incoming.size());
+// What went out last comes from a friend. `sound`: with the sound of that one.
+void loopback(Id from,const Packet* sound=nullptr){
+    incoming=sent[0];
+    if(sound) std::copy_n(sound->begin()+24,640,incoming.begin()+24);
+    message.payload=incoming.data();message.length=static_cast<int>(incoming.size());
     set(&message.peer,from);pending=true;
 }
 }
@@ -203,7 +217,11 @@ int main(){
     complete(1000);complete(2000);complete(4000);
     ENSURE(run() && sends==3 && inputs.size()==4);
     ENSURE(sent[0]==sent[1] && sent[0]==sent[2]);
-    {const int first=std::abs(int(std::int16_t(sent[0][24]|sent[0][25]<<8)));ENSURE(first>=4000 && first<=4700);} // newest block only, a little louder
+    ENSURE(mixes==1 && !device.plays());
+    // The newest block only, a little louder, and 10 ms later than it came in (VoiceClean): nothing of the two before it is in front of it.
+    const auto value=[&](size_t i){return std::abs(int(std::int16_t(sent[0][24+2*i]|sent[0][25+2*i]<<8)));};
+    for(size_t i=0;i<150;++i) ENSURE(value(i)<40);
+    for(size_t i=160+16;i<320;i+=32) ENSURE(value(i)>=4000 && value(i)<=4700);
     loopback(20);complete(3000);ENSURE(run() && !left && !right);
     loopback(20);complete(4000);ENSURE(run() && left>right && right>0);
     loopback(999);complete(4000);ENSURE(run() && released==3);
@@ -270,16 +288,37 @@ int main(){
     }
     ENSURE(resets==beforeReset+1 && plays==beforeWrites && sends==beforeTx+120);
     full=false;
+    // The same sound each time: what goes out is not the same to the last bit from block to block, since VoiceClean learns.
+    const auto voice=sent[0];
     complete(4000);ENSURE(third.tick(on,permit) && !left && !right);
-    loopback(20);complete(4000);ENSURE(third.tick(on,permit) && !left && !right);
-    loopback(20);complete(4000);ENSURE(third.tick(on,permit) && left>right && right>0);
+    loopback(20,&voice);complete(4000);ENSURE(third.tick(on,permit) && !left && !right);
+    loopback(20,&voice);complete(4000);ENSURE(third.tick(on,permit) && left>right && right>0);
     auto half=on;half.volume*=.5f;
     auto prior=left;
-    loopback(20);complete(4000);ENSURE(third.tick(half,permit) && std::abs(left*2-prior)<=1);
+    loopback(20,&voice);complete(4000);ENSURE(third.tick(half,permit) && std::abs(left*2-prior)<=1);
     resetFail=true;
     complete(4000);ENSURE(!third.tick(mute,permit) && !device.available() && !transport.connected());
     ENSURE(!speakers && inputs.empty() && !queued);
     std::puts("PASS zero VOL drains 3 driver buffers once, 40 incoming blocks discarded, TX active, half gain, reset failure");
+    // The game ends: Steam is away before the voice is. Nobody asks it any more, not even to say goodbye.
+    {
+        const std::array<Id,3> friends{20,30,40};
+        std::array<std::uint8_t,64> bytes{};
+        Id from=1;
+        for(int first=0;first<3;++first){
+            ENSURE(transport.open(10,friends) && transport.connected());
+            const auto was=channels;
+            away=true;
+            if(first==0) ENSURE(!transport.connected());
+            if(first==1) ENSURE(!transport.send(20,bytes));
+            if(first==2) ENSURE(!transport.receive(from,bytes) && !from);
+            transport.close();
+            ENSURE(channels==was && !transport.connected());
+            away=false;
+        }
+        ENSURE(transport.open(10,friends));transport.close();
+        std::puts("PASS Steam put away by the game before the voice ends: nothing of it is called");
+    }
     // A lobby: the headphones by themselves, and the microphone comes and goes on top of them.
     {
         const auto mics=micOpens,begun=starts;

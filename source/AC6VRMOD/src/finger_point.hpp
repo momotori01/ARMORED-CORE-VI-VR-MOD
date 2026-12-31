@@ -6,6 +6,7 @@
 #include "deck_pick.hpp"
 #include "grip_pick.hpp"
 #include "master_lever.hpp"
+#include "display_switch.hpp"
 #include "stick_keys.hpp"
 #include "switch_near.hpp"
 
@@ -19,7 +20,15 @@ struct FingerPoint {
     static constexpr float lifts=.06f;      // so long off its trigger it goes out: a finger that hovers right over that is felt on and off
     // The fingertip arcs to 30% curl on capacitive contact. The same pose
     // supplies the switch pad and the visual without synthesizing a trigger pull.
-    static constexpr float relaxed=straight+(1-straight)*.30f;
+    static constexpr float relaxed=GlovePose::resting;
+    // BACKLOG 237: the finger that lies on its trigger works everything in the cabin with its tip where that is seen. So near a switch it keeps the
+    // shape in which it has come there. The sensor lets go of a finger for up to .17 s while the hand moves, once for .41, and has one for up to
+    // .09 s that hovers over it (12-31, 00:17): each time the tip went 35 mm to the side. And who pushes a panel presses the trigger a little as well, which bent the finger
+    // until it was none that points: from .107 on nothing could be pushed. Now a light pull bends nothing there, a firm one closes the hand as ever.
+    static constexpr float keeps=.25f,catches=.12f;     // seconds: that long off the trigger, or on it, near a switch, before the finger goes out or bends. Off it twice as long right at one
+    static constexpr float light=DeskKeys::lightly,firm=.80f;   // of the trigger
+    static constexpr float bends=.08f;                  // seconds from the one shape to the other, near a switch. What a light pull has bent comes back in `quick`
+    float bend[2]{-1,-1};                               // the forefinger of a bare hand, as the switches have it; -1: there is none
     bool on[2]{};
     float amount[2]{};
     float free_[2]{1,1};                    // seconds since that hand has let go of what it had
@@ -62,13 +71,11 @@ struct FingerPoint {
         // At light contact follow the reference's 30% index rest. A firm
         // squeeze can finish the fist without firing the weapon.
         if(off[i]<lifts){
-            const float pulled=std::clamp((h.trigger-.05f)/.76f,0.f,1.f);
             // Keep a fist in free space. A closed grip must not hide the
             // curled trigger finger behind the knuckles when pushing a key.
-            GlovePose finger=g;
-            finger.index=relaxed+(1-relaxed)*pulled;
-            const float nearKey=SwitchNear::of(Ignition::fingertip(finger,i),true);
-            g.index=relaxed+(1-relaxed)*std::max(pulled,wrap*(1-ease(0,1,nearKey)));
+            const float nearKey=SwitchNear::of(Ignition::fingertip(g,i));
+            const float least=std::min(relaxed,g.index);
+            g.index=std::max(g.index,least+(1-least)*wrap*(1-ease(0,1,nearKey)));
         }
         g.grip=std::max(visual[i],straight+(bent-straight)*amount[i]);
         // A thumb moving from a face button to the pad crosses an unsensed
@@ -89,14 +96,40 @@ struct FingerPoint {
         lets[i]|=off[i]>=lifts;
         return off[i]<lifts;
     }
+    // The same before anything looks at the hands, once for each pair of pictures: what the sensor of the trigger says, without its flicker near a switch. `holds`: the
+    // hand has a lever, `pushes`: its finger is on something, and keeps its shape as long as that lasts.
+    float steady(int i,const HandInput& h,const XrPosef& anchor,const DeckSlide& decks,bool holds,bool pushing_,float dt){
+        pushing[i]=pushing_;
+        GlovePose g;
+        g.update(h,anchor);
+        const bool knew=std::exchange(known[i],g.visible && h.touch>=0),lies=h.touch>0;
+        if(!known[i]){other[i]=0;return h.touch;}
+        const float step=std::clamp(dt,0.f,.1f);
+        if(!knew) rest[i]=lies;
+        other[i]=rest[i]==lies?0.f:other[i]+step;
+        if(!holds) g.basis.position.x-=decks.at(Ignition::fingertip(g,i));
+        const float by=holds?0.f:at(g,i);
+        const bool near_=by>0;
+        if(rest[i]!=lies && !(near_ && pushing_) && other[i]>=(near_?lies?catches:keeps*(1+by):lies?0.f:lifts)){rest[i]=lies;other[i]=0;}
+        off[i]=rest[i]?0.f:lifts;
+        return rest[i]?1.f:0.f;
+    }
+    // How near the forefinger is to anything that a finger works, straight or bent, 0..1 (SwitchNear).
+    static float at(GlovePose g,int i){
+        g.index=straight;
+        const float out_=SwitchNear::of(Ignition::fingertip(g,i));
+        g.index=relaxed;
+        return std::max(out_,SwitchNear::of(Ignition::fingertip(g,i)));
+    }
     // What a closed hand works with its thumb: the rockers of the purge, VOL, and the ends of COM and of the lever of the whole volume,
-    // wherever these stand.
+    // wherever these stand. Not SENS: the finger does there what the thumb does, and L ARM and R ARM beside it are to be hit by it.
     static float atThumb(const GlovePose& g,int side){return toThumbs(AuxSwitches::thumbtip(g,side));}
     static float toThumbs(Vec tip){
         float d=1e3f;
         const auto near_=[&](Vec v){v=minus(tip,v);d=std::min(d,std::sqrt(dot(v,v)));};
         for(int k=AuxSwitches::LeftArm;k<AuxSwitches::Count;++k) near_(AuxSwitches::buttons[k]);
         near_(VoicePanel::knob);
+        for(const PushSpot& s:DisplaySwitch::spots) near_(s.face);
         const auto lever=[&](Vec socket,float high,float far_){
             for(const float to:{-high,0.f,high}) near_(plus(socket,plus(scale(VoicePanel::out,far_),scale(VoicePanel::up,to))));
         };
@@ -116,7 +149,7 @@ struct FingerPoint {
     // Would the finger go through the face of a switch by nothing but going out? Not then, for a hand that has let go of a lever beside it, or
     // that has come with its thumb, would push that without a move of its own. Drawn back so far that it ends in front of it, it goes out.
     static constexpr float before=.004f,about=.008f;
-    static bool pushes(const GlovePose& g,int i,const DeckSlide& decks,bool gloves=false){
+    static bool pushes(const GlovePose& g,int i,const DeckSlide& decks,bool gloves=false,float to=straight){
         constexpr int steps=32;     // it goes out in a bow of up to 12 cm
         std::array<Vec,steps+1> way;
         GlovePose out_=g;
@@ -127,7 +160,7 @@ struct FingerPoint {
         size_t counts=0;        // from here on it is a finger that points (Ignition::point)
         for(int k=0;k<40;++k) slid=decks.at(plus(now,{slid,0,0}));
         for(int k=0;k<=steps;++k){
-            out_.index=g.index+(straight-g.index)*float(k)/steps;
+            out_.index=g.index+(to-g.index)*float(k)/steps;
             const Vec tip=plus(plus(Ignition::fingertip(out_,i),further(g,i,float(k)/steps,gloves)),{slid,0,0});
             way[size_t(k)]=minus(tip,{decks.at(tip),0,0});
             if(out_.index>.45f) counts=size_t(k)+1;
@@ -173,7 +206,7 @@ struct FingerPoint {
         }
         // Its judge sees it from where it points, or has seen it before that.
         if(sweeps(way,true) || sweeps(way,false) || sweeps(way.subspan(std::min(counts,way.size())),false)) return true;
-        return any(Ignition::spots) || any(AuxSwitches::spots) || any(OptionPad::spots()) || any(AllyButton::spots);
+        return any(Ignition::spots) || any(AuxSwitches::spots) || any(OptionPad::spots()) || any(DisplaySwitch::spots) || any(AllyButton::spots);
     }
     // The levers of the small panel, COM and that of the whole volume, wherever they stand. What LeverFlick makes of a finger hangs on where
     // the pictures happen to show it, so here it is asked whether any two or three places of the way would do: near the end of the lever, and
@@ -225,6 +258,13 @@ struct FingerPoint {
     void update(int i,GlovePose& g,const HandInput& h,const Stands& stands,bool free,bool takes,float dt,const DeckSlide& decks={},bool mount=true){
         free_[i]=free?std::min(1.f,free_[i]+std::clamp(dt,0.f,.1f)):0.f;
         const bool rested=rests(i,h,dt);
+        // An arm that the AC's own follows has its finger as the trigger has it. The switch that this finger is on begins that and ends it: it does not leap on there.
+        const float had=std::max(std::exchange(bend[i],-1.f),std::exchange(led[i],-1.f));
+        g.both=false;
+        if(!free && g.visible && g.actuator[3]==0){
+            if(h.touch>0){shape(i,g,had,ease(0,1,at(g,i)),dt,decks);bend[i]=-1;}
+            led[i]=g.index;
+        }
         if(!free || !g.visible || g.actuator[3]!=0){on[i]=false;amount[i]=0;return;}
         const XrPosef& anchor=stands.seen;
         const Vec p=h.inSeat(anchor),byStick=stands.hand(h,i,decks.off[i]),off=minus(byStick,plus(grips[i],{decks.off[i],0,0}));
@@ -239,8 +279,12 @@ struct FingerPoint {
             on[i]=false;
             amount[i]=0;
             if(g.grip<=1){
-                const float pull=std::clamp((g.index-straight)/(1-straight),0.f,1.f);
-                g.index=relaxed+(1-relaxed)*pull;
+                // Far from everything the finger goes with the trigger. Near a switch a light pull is none.
+                const float pull=std::clamp((g.index-straight)/(1-straight),0.f,1.f),near_=ease(0,1,at(g,i));
+                g.index=relaxed;
+                g.index+=(1-relaxed)*pull*(1-near_*(1-ease(light,firm,h.trigger)));
+                shape(i,g,had,near_,dt,decks);
+                g.both=!pushing[i];     // its thumb works the levers of the small panel as that of a closed hand does
             }
             return;
         }
@@ -273,7 +317,23 @@ struct FingerPoint {
         if(amount[i]<.002f) amount[i]=0;
         g.basis.position=plus(g.basis.position,further(g,i,amount[i],gloves));      // until GlovePose::onGlove
         g.index+=(std::min(g.index,straight)-g.index)*amount[i];
-        if(g.grip<=1) g.grip+=(bent-g.grip)*amount[i];
+        if(g.grip<=1){
+            g.grip+=(bent-g.grip)*amount[i];
+            if(h.touch>=0) shape(i,g,had,ease(0,1,at(g,i)),dt,decks);
+        }
+    }
+private:
+    bool rest[2]{},known[2]{},pushing[2]{};
+    float led[2]{-1,-1};
+    float other[2]{};                       // seconds that the sensor has said something else than `rest`
+    // From the one shape to the other near a switch: not in one picture, not on a button, and never so that the finger pushes something by that alone.
+    void shape(int i,GlovePose& g,float had,float near_,float dt,const DeckSlide& decks){
+        if(had>=0 && near_>0 && std::abs(g.index-had)>1e-4f){
+            const float to=g.index,most=near_*std::clamp(dt,0.f,.1f)/(to<had && to>=relaxed?quick:bends)*(relaxed-straight)+(1-near_);
+            g.index=had;
+            if(!pushing[i] && !pushes(g,i,decks,false,to)) g.index+=std::clamp(to-had,-most,most);
+        }
+        bend[i]=g.index;
     }
 };
 }

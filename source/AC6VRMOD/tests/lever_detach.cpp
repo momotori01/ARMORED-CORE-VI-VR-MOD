@@ -104,8 +104,8 @@ struct Cabin {
             const unsigned mask=trace?3u:0u;
             pad=d.any()?d.pad(mask,levers,levers,b,b,chooser.allowed(event),pausing):armtrace::pad(mask,levers,b,chooser.allowed(event),pausing);
             chooser.put(pad);
-            const bool out=d.out(1),free=(out || levers.side[1].latched) && !trace && !question && !chooser.asking();
-            const auto v=out?d.flies(1)?XrVector2f{}:b[1].stick:b[1].stick;
+            const bool free=levers.side[1].latched && !d.any() && !trace && !question && !chooser.asking();        // Display::sticksOff (233)
+            const auto v=b[1].stick;
             levels+=toLeft.step(free,v.x,v.y);
             views+=toRight.step(free,v.x,v.y);
         }
@@ -361,10 +361,10 @@ bool layer(){
     c.hand[1].thumb={0,1};c.run(.1f);
     c.hand[0].upper=true;c.run(.5f);REQUIRE(is(c,{0,0,1,0,0}) && !c.presses(up|down));      // it looked up: no repair kit
     c.hand[0].thumb=c.hand[1].thumb={};c.run(.1f);
-    c.hand[1].thumb={-1,0};c.run(.2f);REQUIRE(c.levels==1 && !c.views && is(c,{0}));c.hand[1].thumb={};c.run(.1f);
-    c.hand[1].thumb={1,0};c.run(.2f);REQUIRE(c.levels==1 && c.views==1);
-    c.hand[0].upper=false;c.run(.5f);REQUIRE(is(c,{0}) && c.levels==1 && c.views==1 && !c.presses(down));  // nor does it turn the AC
-    c.hand[1].thumb={};c.run(.1f);c.hand[1].thumb={1,0};c.run(.1f);REQUIRE(is(c,{0,0,0,1,0}) && c.views==1);
+    c.hand[1].thumb={-1,0};c.run(.2f);REQUIRE(!c.levels && !c.views && is(c,{0}));c.hand[1].thumb={};c.run(.1f);         // to the sides it is nothing (233)
+    c.hand[1].thumb={1,0};c.run(.2f);REQUIRE(!c.levels && !c.views && is(c,{0}));
+    c.hand[0].upper=false;c.run(.5f);REQUIRE(is(c,{0}) && !c.levels && !c.views && !c.presses(down));  // nor does it turn the AC
+    c.hand[1].thumb={};c.run(.1f);c.hand[1].thumb={1,0};c.run(.1f);REQUIRE(is(c,{0,0,0,1,0}) && !c.views);
     c.hand[1].thumb={};
     // Up and to the side: the kit, and nothing of what the stick is without the button.
     c.clear();c.hand[0].upper=true;c.run(.1f);c.hand[1].thumb={.62f,.75f};c.run(.1f);REQUIRE(is(c,{up}));c.hand[1].thumb={};c.run(.05f);c.hand[0].upper=false;c.run(.1f);
@@ -379,7 +379,7 @@ bool layer(){
     for(int how=0;how<3;++how){
         c.clear();c.hand[0].upper=true;c.run(how?.1f:.5f);
         if(how){c.hand[1].thumb=how==1?XrVector2f{-1,0}:XrVector2f{0,1};c.run(.1f);c.hand[1].thumb={};c.run(.05f);}
-        c.hand[0].upper=false;c.run(.5f);REQUIRE(!c.presses(down) && c.presses(up)==(how==2) && c.levels==(how==1));
+        c.hand[0].upper=false;c.run(.5f);REQUIRE(!c.presses(down) && c.presses(up)==(how==2) && !c.levels);
     }
     // Held when the stick came off: that was the shoulder weapon of a hand on its mount.
     {

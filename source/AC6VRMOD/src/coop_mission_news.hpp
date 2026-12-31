@@ -293,6 +293,10 @@ public:
     // 2.2 s in AC TEST, 11.6 s in mission 7970.
     static constexpr uint64_t kPatience = 60000;
     static constexpr uint64_t kOwnEnd = 5000;                  // ms that an own script has for its last event, once it is over
+    // The same when it was over by itself before a friend's win was heard of. It may be over as lost, too, and says so within ten
+    // seconds; or as won, and then its own last event is still to come: the Ice Worm's takes 17 s, and came never on two of
+    // three PCs (BACKLOG 231). After this time it is neither.
+    static constexpr uint64_t kOwnLate = 25000;
     enum class State : uint8_t { idle, set, ended, refused, own };
     // own: a mission whose script keeps a turn of the story in the save, and it is not known here yet which one the host
     // has taken (coop_story.hpp). The own script goes on; asked again in every frame.
@@ -304,7 +308,7 @@ public:
             else {
                 const auto f = progress::Flags::open(m);
                 if (!f || !s.script || !f->get(m, progress::flagOf(s.script, progress::common::over)).value_or(false)) overAt = ms;
-                else if (!early && ms - overAt >= kOwnEnd && ownUp(m)) putLast(m, s.script);
+                else if (ms - overAt >= (early ? kOwnLate : kOwnEnd) && ownUp(m)) putLast(m, s.script);
                 if (ms - since >= kPatience) state = State::refused;
             }
         }

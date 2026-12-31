@@ -402,6 +402,7 @@ bool feels(){
         GlovePose g;
         constexpr float bent=.691f;
         bool valid=true;
+        float lain=0,last=-1;       // seconds that the finger of the bare hand has been on its trigger, and how far that was bent
         const auto go=[&](float seconds,float touch,float away=0){
             HandInput h=hand(side,{},30,0,0,0);
             h=hand(side,minus(plus(face,{0,.02f+away,-.03f-away}),tip(h,side,FingerPoint::straight)),30,0,0,0);
@@ -416,7 +417,11 @@ bool feels(){
                 a.update(k,anchor);bare.update(side,a,k,anchor,true,false,step);
                 k.touch=-1;
                 b.update(k,anchor);before.update(side,b,k,anchor,true,false,step);
-                if(touch>0) valid&=a.index>.99f && !bare.on[side] && bare.amount[side]==0;
+                // It closes round the trigger, in front of a switch no quicker than in `bends` for the way from straight to resting (BACKLOG 237).
+                lain=touch>0?lain+step:0;
+                if(touch>0) valid&=!bare.on[side] && bare.amount[side]==0 && (a.index>.99f || lain<.3f && a.index>=last-1e-5f);
+                if(touch>0 && last>=0 && away==0) valid&=a.index-last<=1.01f*step/FingerPoint::bends*(FingerPoint::relaxed-FingerPoint::straight);
+                last=a.index;
                 if(touch<0 && t>.3f) valid&=std::abs(a.index-b.index)<.005f && bare.on[side]==before.on[side];
             }
         };
@@ -445,16 +450,41 @@ bool feels(){
         HandInput h=hand(side,{},30,0,0,0);
         h=hand(side,minus(plus(face,{0,.02f,-.03f}),tip(h,side,FingerPoint::straight)),30,0,0,0);
         FingerPoint free;
+        bool first=true;
         for(float touch:{1.f,0.f,1.f,0.f}){
             h.touch=touch;
             for(int n=0;n<72;++n){
+                const float had=n?g.index:touch?FingerPoint::straight:FingerPoint::relaxed;
                 g.update(h,anchor);
                 free.update(side,g,h,anchor,true,false,step);
                 REQUIRE(g.actuator[2]==0);
-                if(touch) REQUIRE(!free.on[side] && Ignition::point(g,side) && g.grip<.16f && g.index==FingerPoint::relaxed);
+                if(touch) REQUIRE(!free.on[side] && Ignition::point(g,side) && g.grip<.16f && g.index<=FingerPoint::relaxed);
+                // In front of the key it bends and goes out in `bends` (BACKLOG 237).
+                if(!first) REQUIRE(std::abs(g.index-had)<=1.01f*step/FingerPoint::bends*(FingerPoint::relaxed-FingerPoint::straight));
+                if(touch && (first || n*step>FingerPoint::bends)) REQUIRE(std::abs(g.index-FingerPoint::relaxed)<1e-6f);
             }
             if(!touch) REQUIRE(free.on[side] && g.index<.16f && Ignition::point(g,side));
+            first=false;
         }
+        // A light pull is none in front of a key, and the finger works that with its tip as it is seen; a firm one closes the hand, and that is no leap (BACKLOG 237).
+        h.touch=1;
+        const auto pulls=[&](float pull,float expect,bool points,float most){
+            h.trigger=pull;
+            for(float t=0;t<.3f;t+=step){
+                const float had=g.index;
+                g.update(h,anchor);
+                free.update(side,g,h,anchor,true,false,step);
+                REQUIRE(std::abs(g.index-had)<=most && g.actuator[2]==pull && !free.on[side]);
+            }
+            REQUIRE(bool(Ignition::point(g,side))==points && std::abs(g.index-expect)<.0001f);
+            return true;
+        };
+        const float slowly=1.01f*step/FingerPoint::bends*(FingerPoint::relaxed-FingerPoint::straight);
+        for(float pull:{0.f,.05f,.43f,.50f}) REQUIRE(pulls(pull,.405f,true,slowly));
+        for(float pull:{.81f,1.f}) REQUIRE(pulls(pull,1.f,false,slowly));
+        REQUIRE(pulls(0,.405f,true,1.01f*step/FingerPoint::quick*(FingerPoint::relaxed-FingerPoint::straight)));
+        // Far from everything the finger goes with the trigger, as ever.
+        h=hand(side,plus(face,{0,.02f,-.40f}),30,0,0,0);
         h.touch=1;
         for(float pull:{0.f,.05f,.43f,.81f,1.f}){
             h.trigger=pull;g.update(h,anchor);

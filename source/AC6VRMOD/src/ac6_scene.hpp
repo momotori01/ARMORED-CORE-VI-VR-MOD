@@ -79,8 +79,11 @@ constexpr bool kOpeningsFromSeat = true;
 // The garage launch always uses the original camera. Landing on the
 // battlefield uses the real AC as before, independent of this option.
 inline constexpr int32_t kGarageLaunch = 100000;
+// Nothing to see from the seat in all its five cuts with the AC (236): the next part of the map stands 2.6 km away, and the game's
+// camera looks the other way. scene_step.hpp, Stage, would find that out too, but 3 s later and in the middle of a cut.
+inline constexpr int32_t kEmptyStage = 41100010;
 [[nodiscard]] constexpr bool mayUseCopy(int32_t n) noexcept {
-    return n!=kGarageLaunch && n/100!=2000 && showsOwnAc(n);
+    return n!=kGarageLaunch && n!=kEmptyStage && n/100!=2000 && showsOwnAc(n);
 }
 
 // The state of the cutscene player. Empty when it cannot be read.
@@ -328,6 +331,7 @@ class Follower {
 public:
     start::Decision last;   // of the last sortie, for the log
     [[nodiscard]] bool inCinema() const noexcept { return director.inCinema(); }
+    [[nodiscard]] bool bare() const noexcept { return director.bare(); }
     [[nodiscard]] Step step(const Sight& r, uint64_t ms, const start::Table& table, Director::Config c = {}) {
         auto seen = r.game;
         if (seen && r.mission == start::garage) seen->mission = start::garage;   // also when the game's number is an old one

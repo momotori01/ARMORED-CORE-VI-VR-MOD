@@ -73,9 +73,9 @@
                ["Up: boost. Press: target assist.", "Down: access; held, it is the shift button: with a weapon", "it reloads by hand (not the right shoulder).", "Vive: press = the middle of the pad. Menu button: a tap", "is up, held it is down."]],
     "help": [["左で水平。右に3秒で位置合わせ（Vive 以外）。", "上：ブースト。押す：ターゲットアシスト。", "下：アクセス。倒している間はシフト操作で、", "武器と合わせて手動リロード（右肩を除く）。", "Vive：板の中央が「押す」。メニューボタンは、", "短く押すと「上」、長く押すと「下」。"],
              ["Left levels aim. Hold right 3s to recenter (except Vive).", "Up: boost. Press: target assist.", "Down: access; held, it is the shift button: with a weapon", "it reloads by hand (not the right shoulder).", "Vive: press = the middle of the pad. Menu button: a tap", "is up, held it is down."]]},
-   {"part": "", "needs": "AC6VR_STICK_PITCH", "name": ["右の操縦桿の動かし方を選ぶ", "Change how the right control stick works"],
-    "help": [["ポーズメニューの「VR MENU」か、AC6VR.exe の", "設定で、2 つを変更できる。", "右の操縦桿の上下：反転は後ろに倒すと上、", "標準は前に倒すと上を向く。", "旋回の操作：操縦桿を倒すか、ひねるかを選ぶ。", "「ひねる」では、左右には倒れなくなる。"],
-             ["Two settings: pause menu, VR MENU, or AC6VR.exe.", "Pitch: Inverted looks up when you tilt it back,", "Standard when you tilt it ahead.", "Turn input: tilt the stick to the side, or twist it.", "With Twist it turns you the way you twist it, and", "no longer leans to the side."]]}
+   {"part": ["sensL", "sensR"], "corner": ["br", "bl"], "needs": "SENS before the sticks", "name": ["SENS：操縦桿の感度", "SENS: how keenly a stick answers"],
+    "help": [["操縦桿の手前の、4 つの小さいレバー。左右は別々。", "指先で 1 つ上げると、ほかは下がり、ランプが点く。", "1：大きく倒すと速い。4：少し倒すだけで速い。", "左は、中央の近くに 0.3 秒置くと機体が止まる。", "その範囲は、低いほど広い。次回も使用する。", "右の上下の反転と、ひねる旋回は INV と TRN で選ぶ。"],
+             ["Four small levers in front of each stick. Lift one with", "a fingertip: the others drop, and its lamp is lit.", "1: tilt a lot to go fast. 4: a little is enough.", "Left stick: near the middle for 0.3 s, your AC stops.", "The lower, the wider that is. All are kept.", "Pitch and twist of the right stick: keys INV and TRN."]]}
   ]},
   {"key": "detached", "picture": "sticks", "group": ["VR コントローラー", "VR controllers"], "name": ["分離モード", "Lever detach"], "entries": [
    {"part": ["stickL", "stickR"], "needs": "AC6VR_STICK_DETACH", "name": ["操縦桿の外し方と戻し方", "Taking the sticks off, and back"],
@@ -94,8 +94,8 @@
     "help": [["ブーストの入・切。", "左の操縦桿だけを外した間は、クイックブーストのまま。", "右も外すと、ブーストの入・切に替わる。", "", "Quest：X。", "WMR、Vive：左の丸い板の下を押す。"],
              ["Boost on, off.", "While only the left stick is off, it is still the quick", "boost.", "", "Quest: X.", "WMR, Vive: press the lower part of the left pad."]]},
    {"part": "upperL", "corner": ["tr"], "needs": "AC6VR_STICK_DETACH", "name": ["左の上のボタン（B）：スキャンほか", "Upper left button (B): scan, ..."],
-    "help": [["短く押して離す：スキャン。", "押しながら、右のスティックを倒す：", "上：リペアキット。下：アクセス（シフト操作も）。", "左で照準を水平に。右に3秒で位置合わせ。", "Quest：Y。Vive：左右のメニューボタンを使う。", "働きは「操縦桿」のページと同じ。"],
-             ["Tap it: scan.", "Hold it and tilt the right thumbstick:", "up repair kit, down access (and the shift button),", "left levels the aim, hold right 3s to recenter.", "Quest: Y. Vive: the two menu buttons instead; they do", "what the page \"Control sticks\" says."]]},
+    "help": [["短く押して離す：スキャン。", "押しながら、右のスティックを倒す：", "上：リペアキット。下：アクセス（シフト操作も）。", "左右へ倒しても、水平と位置合わせは働かない。", "Quest：Y。Vive：左右のメニューボタンを使う。", "働きは「操縦桿」のページと同じ。"],
+             ["Tap it: scan.", "Hold it and tilt the right thumbstick:", "up repair kit, down access (and the shift button),", "to a side it neither levels the aim nor recenters.", "Quest: Y. Vive: the two menu buttons instead; they do", "what the page \"Control sticks\" says."]]},
    {"part": "", "needs": "AC6VR_STICK_DETACH", "name": ["外れている間の事", "While they are off"],
     "help": [["人差し指を伸ばせば、操作盤のボタンも押せる。", "撃墜、再起動、カットシーンの間も、手に付いたまま。", "ARM TRACE の間も同じ操作で動く。武器は使用できない。", "コントローラーの電源が切れると、基部へ戻る。", "ミッション中の質問：スティックを真ん中で 0.5 秒止め、", "答えの側へ素早く倒し切る。"],
              ["Stretch your index finger to press a button. Shot down,", "restarting or in a cutscene: they stay in your hands.", "ARM TRACE: the same controls, but no weapons.", "A controller that switches off: its stick goes back.", "A question in a mission: thumbsticks in the middle for", "half a second, then flick one right over to the answer."]]}
@@ -112,9 +112,12 @@
    {"part": "", "needs": "Side decks saved", "name": ["LEVER POSITION SETTING：操縦桿の幅", "LEVER POSITION SETTING"],
     "help": [["正面モニターの左下、足元の丸い握りのレバー。", "握ってモニター側へ倒すと、ランプが点く。", "その間に操縦桿を握って左右へ動かすと、台ごと動く。", "左右は別々。内へ 10 cm、外へ 1 cm まで。", "レバーを手前へ戻すと終わる。位置は次回も使用する。", "その間、機体は動かない。"],
              ["The lever with the round knob, low at the left of the", "centre display. Grip it and push it forward: the lamp", "lights. Then grip a stick and move it sideways: its whole", "deck comes along, each side on its own, 10 cm in or", "1 cm out. Pull the lever back to end; it is kept.", "Your AC does not move meanwhile."]]},
+   {"part": "", "needs": "AC6VR_SEE_THROUGH", "name": ["DISPLAY：正面モニターの透過", "DISPLAY: see-through display"],
+    "help": [["正面モニターの左下、文字の左にある丸いボタン。", "押し込むたびに切り替わる。", "出ている時：通常。", "押し込まれている時：字の後ろに、外が透けて見える。", "初めは通常。変えた値は次回も使用する。", "VR MENU と AC6VR.exe でも変更できる。"],
+             ["The round button at the lower left of the centre display,", "left of its name. Each push changes it. Out: normal.", "In: the view outside shows through behind", "the readouts.", "Normal at first, and kept for the next start.", "Also in VR MENU and AC6VR.exe."]]},
    {"part": "", "name": ["位置合わせ", "Recenter"],
-    "help": [["正面を向き、右のスティックを右に3秒間倒す。", "右手が振動し、位置と正面が合う（Vive 以外）。", "操縦桿を離しても、メニューや演出中でも使える。", "ARM TRACE 中も同じ。次は中央へ戻してから。", "座席右のレバーを短く握って離す方法や、", "キーボードの F1 でも位置を合わせられる。"],
-             ["Face forward. Hold the right thumbstick right for", "3 seconds (except on Vive). The right hand vibrates.", "Works in menus, cutscenes and ARM TRACE, even", "off the levers. Release before the next hold.", "You can also press F1 or briefly grip and release", "the striped lever beside the seat."]]},
+    "help": [["正面を向き、右のスティックを右に3秒間倒す。", "右手が振動し、位置と正面が合う（Vive 以外）。", "手を離しても、メニュー、演出、ARM TRACE 中も使える。", "操縦桿を外した間は使えない。次は中央へ戻してから。", "座席右のレバーを短く握って離す方法や、", "キーボードの F1 でも位置を合わせられる。"],
+             ["Face forward. Hold the right thumbstick right for", "3 seconds (except on Vive). The right hand vibrates.", "Works in menus, cutscenes and ARM TRACE, even off the", "levers, but not with a stick off its mount. Release", "before the next hold. F1 does it as well, or briefly", "grip and release the striped lever beside the seat."]]},
    {"part": "", "needs": "VR CONTROLS", "name": ["ミッション中の質問", "A question in a mission"],
     "help": [["左右に 1 つずつ答えが出る。両手のスティックを", "一度戻し、どちらかを答えの側へ倒す。", "倒すと決まる。決定のボタンは押さない。", "Vive は、板の左か右を押す。"],
              ["There is one answer on the left, one on the right. Let", "both thumbsticks go back, then tilt one of them to the", "answer. That is the choice: no button after it.", "Vive: press the left or the right side of a pad."]]}

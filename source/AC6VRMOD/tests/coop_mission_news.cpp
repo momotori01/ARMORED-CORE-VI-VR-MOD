@@ -337,6 +337,15 @@ void lastEvents(){
         for(uint64_t t=20000;t<79000;t+=16)CHECK(e.step(g,s,true,t)==S::set && !g.has(250,2753));
         CHECK(e.step(g,s,true,81000)==S::refused && !g.on() && !g.has(250,2753));
     }
+    for(const auto& w:all)for(const bool up:{false,true}){   // 231: over by itself as won before the friend's win is heard of, and its last event never comes. The machine stands (up) or not.
+        Memory g;g.own(w.script);g.machine(up?8000:0);MissionFinish e;progress::State s;s.mission=w.mission;s.script=w.script;s.load=4;s.loaded=s.running=true;
+        const auto done=[&]{return std::all_of(w.one.begin(),w.one.end(),[&](const auto& r){return std::any_of(r.begin(),r.end(),[&](int x){return g.has(w.script,x);});});};
+        const auto none=[&]{for(const auto& r:w.one)for(const int x:r)if(g.has(w.script,x))return false;return true;};
+        CHECK(putFlag(g,progress::flagOf(w.script,progress::common::over),true));
+        for(uint64_t t=1000;t<25900;t+=16)CHECK(e.step(g,s,true,t)==S::set && none());
+        CHECK(e.step(g,s,true,26100)==S::set && (up?done():none()));
+        s.outcome=up?Outcome::succeeded:Outcome::failed;CHECK(e.step(g,s,true,26116)==S::ended && !g.on());
+    }
     {   // The bit cannot be written for a while: tried until it is there. The turn of the story is not touched here.
         Memory g;g.own(250);g.machine(8000);MissionFinish e;progress::State s;s.mission=2030;s.script=250;s.load=4;s.loaded=s.running=true;
         CHECK(e.step(g,s,true,1000)==S::set && putFlag(g,progress::flagOf(250,progress::common::over),true));g.stuck=true;

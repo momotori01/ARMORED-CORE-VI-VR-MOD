@@ -13,6 +13,7 @@
 // AC6VR_CAMERA_SEARCH=0: every block in every picture, as up to 42g.
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -38,6 +39,7 @@ class Order {
     size_t oldest{};
     unsigned waits{}, tries{};
     struct { unsigned pictures{}, known{}, scene{}, whole{}, none{}; uint64_t read{}; int highest{}; } count;
+    std::atomic<unsigned> empty{};         // read by other threads
 
     void learn(uint32_t bytes) {
         if (!bytes || has(bytes)) return;
@@ -47,6 +49,9 @@ class Order {
 public:
     [[nodiscard]] bool has(uint32_t bytes) const { return bytes && std::find(sizes.begin(), sizes.end(), bytes) != sizes.end(); }
     [[nodiscard]] bool knows() const { return sizes[0] != 0; }
+    // So many pictures in a row had a scene with a camera, but no thing in it: every thing the game draws brings a block of the known
+    // size. 0 as well where it cannot be told: no size is known yet, or no camera at all (dark, a film). For scene_step.hpp, Stage.
+    [[nodiscard]] unsigned bare() const { return empty.load(std::memory_order_relaxed); }
 
     // usual(wanted): reads the blocks for whose size wanted(bytes) is true. scene(): the constants the passes share.
     // Returns how many cameras were given.
@@ -56,6 +61,7 @@ public:
         const auto walk = [&](const auto& wanted) { const Got g = usual(wanted); read += g.read; return g; };
         const auto end = [&](unsigned& by, int given) {
             ++by;
+            empty.store(&by == &count.scene && on && knows() ? bare() + 1 : 0, std::memory_order_relaxed);
             count.read += uint64_t(read);
             count.highest = (std::max)(count.highest, read);
             return given;

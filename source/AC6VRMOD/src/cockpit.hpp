@@ -35,6 +35,8 @@
 #include "stick_leave.hpp"
 #include "voice_panel.hpp"
 #include "master_lever.hpp"
+#include "display_switch.hpp"
+#include "sense_switches.hpp"
 #include "switch_magnet.hpp"
 #include "switch_near.hpp"
 #include "hand_stop.hpp"
@@ -76,6 +78,11 @@ class Cockpit {
     unsigned mapAge{};
     Ptr<ID3D12DescriptorHeap> srv,dsv;
     Ptr<ID3D12Resource> depth,vertices;
+    // The window beside the headset, seen from between the eyes, moves the cabin by its depth in both of them (window_mirror.hpp).
+    bool depthForWindow{};               // before open() or fit(): the right eye gets a depth of its own
+    Ptr<ID3D12Resource> depthRight;
+    XrTime depthAt[2]{};                 // the pair whose cabin is in it
+    ID3D12Resource* depthOf(int eye) const {return eye==1 && depthRight?depthRight.Get():depth.Get();}
     Ptr<ID3D12Resource> glove;
     unsigned gloveCount{};
     Ptr<ID3D12Resource> suit,joints;
@@ -124,7 +131,10 @@ class Cockpit {
     bool optionsMapped{};     // the nine caps are where the stock cabin has them
     bool buttonsMapped{};     // and MUTE and SYSTEM at the left
     bool masterMapped{};      // and the lever of the volume of everything
+    bool glassMapped{};       // and the button DISPLAY below the centre display
+    std::vector<Vec> displayAt;     // the corners of that display
     bool pitchMapped{};       // and the lever PITCH LOCK
+    bool senseMapped{};       // and the levers SENS before the sticks
     DXGI_FORMAT markerFormat{};
     unsigned markerEye{};
     bool uploaded=false;
@@ -146,7 +156,7 @@ class Cockpit {
     // [48] the middle of the wearer's head, the same for both eyes (night_lamp.hpp).
     // [68] [72] the ends of the holders of the shoulder weapons, left and right, and the radius of their patch, 0 none.
     // [108] squad standby, [109] four purge indicators, [110] free palm cupping, left and right. [111] how much of the back of the seat goes, 0 without PITCH LOCK (seat_veil.hpp).
-    float cabinState[112]{};
+    float cabinState[116]{};
     SceneLight sceneLight;
     NightLamp nightLamp;                // the light of the cabin until the power is on
     void gloveConstants(float* to,int hand) const;
@@ -171,7 +181,9 @@ class Cockpit {
     ID3D12Resource* currentWorld{};
     bool worldRefused{};
     bool reserveWorld();
-    bool copyWorld(ID3D12GraphicsCommandList*);
+    bool copyWorld(ID3D12GraphicsCommandList*,const D3D12_BOX* leave=nullptr);
+    void copyPart(ID3D12GraphicsCommandList*,const D3D12_BOX&);
+    std::optional<D3D12_BOX> copyGlass(ID3D12GraphicsCommandList*);
     void fadeParts(ID3D12GraphicsCommandList*,D3D12_CPU_DESCRIPTOR_HANDLE rtv,int slot);
     float starterLight() const;
     // What the hands hold is not for the game (Display::pad), until the picture stands again.
@@ -206,6 +218,10 @@ public:
               const wchar_t* gloveFile=nullptr);
     // The cabin's own depth for pictures of this size. After open(): once the GPU is done with the last frame.
     bool fit(unsigned width,unsigned height);
+    // The depth of the cabin as it was drawn into this eye for `time`, in DEPTH_WRITE; none where no cabin was drawn, or where one depth serves both eyes.
+    ID3D12Resource* depthSeen(int eye,XrTime time) const {
+        return depthRight && eye>=0 && eye<2 && time && depthAt[eye]==time?depthOf(eye):nullptr;
+    }
     // `world` is this eye's swapchain image (RENDER_TARGET during the overlay).
     // It is only copied for the emergency camera of a shut-down AC and while
     // a heavy hit disturbs the monitor.
@@ -396,7 +412,11 @@ public:
     PanelButtons panelButtons;  // MUTE, SYSTEM and REBOOT on the left panel
     MasterLever master{};       // and the volume of everything, right of COM: how it stands, in every place of the game
     bool hasMaster() const {return masterMapped;}
+    DisplaySwitch displaySwitch{};      // DISPLAY: whether the outside shows through the centre display, and how much of it does now
+    DisplayGlass glass{};
+    bool hasDisplaySwitch() const {return glassMapped;}
     PitchLever pitchLever{};    // PITCH LOCK, the lever at the right: it stands as the setting does
+    SenseSwitches sense{};      // SENS, four levers before each stick: as the two settings stand
     DeckLever deckLever{};      // LEVER POSITION SETTING, the lever at the lower left: over, the two side decks can be moved
     DeckPick deckPick{};        // which hand has it
     LeverDetach detach{};       // the sticks on the gloves (160). Whoever asks whether a hand has its stick asks here as well
@@ -442,6 +462,8 @@ public:
         optionPad.release();
         panelButtons.release();
         master.release();
+        displaySwitch.release();
+        sense.release();
         if(keepTrace) scan.rest(); else scan.reset();
         ignition.release();
         lastCabin=0;
@@ -495,6 +517,13 @@ public:
         allylock::board().off();        // as at a shutdown
     }
     void endCut(){cut.end();handsRest_(false);}
+    // The hands that ask for the restart of an AC that is down, as the pictures had them: held off by the cabin, and the finger that lies on its trigger bent (BACKLOG 237).
+    void asSeen(RestartHands& pair) const {
+        for(int i=0;i<2;++i) if(auto& h=pair.hands[i];!h.unseen){
+            h.basis.position=plus(h.basis.position,heldOff[i]);
+            if(fingerPoint.bend[i]>=0) h.index=fingerPoint.bend[i];
+        }
+    }
     // Not to be started any more, or by nobody: the cabin is up, as if REBOOT had not been pressed.
     void leaveCut(){
         if(!cut.on) return;
@@ -565,7 +594,7 @@ public:
         GlovePose g;
         g.update(h,at_.seen);
         if(!g.visible) return false;
-        g.index=std::min(g.index,.35f);     // also with a finger that rests on the trigger
+        g.index=GlovePose::pointing(h,g.index);     // also with a finger that rests on the trigger
         const Vec tip=Ignition::fingertip(g,i),gap=minus(at_.hand(h,i,decks.off[i]),plus(grips[i],{decks.off[i],0,0}));
         const float away=dot(gap,gap);
         for(const Vec at:Ignition::buttons){
@@ -574,8 +603,9 @@ public:
         }
         return false;
     }
-    void track(const HandInput (&hands)[2],const Pair& pair,bool armed=false){
+    void track(const HandInput (&felt)[2],const Pair& pair,bool armed=false){
         bodysize::follow();
+        HandInput hands[2]{felt[0],felt[1]};
         feel.begin(pair.time);
         veil.follow(pair.tilt,plus(eyePoint,scale(plus(pair.eye[0].cabin.position,pair.eye[1].cabin.position),.5f)));
         markers.begin(pair.time);
@@ -660,6 +690,11 @@ public:
             aux.reset();
             if(!startup && !stopped && !rebooting) ignition.running();
             else ignition.release();
+        }
+        // What the sensors of the triggers say, without their flicker near a switch (BACKLOG 237).
+        for(int i=0;i<2;++i){
+            const bool holds=levers.side[i].latched || seat.owner==i || eject.owner==i || (armPanel.mask()>>i&1) || gripPick.pitch==i || deckPick.hand==i || detach.out(i);
+            hands[i].touch=fingerPoint.steady(i,hands[i],anchor,decks,holds,touch[i].on || voice.digit()==i || armPanel.dial.on(i),dt);
         }
         // A hand with its stick on the glove is closed all the time: for what can be gripped it closes when it does so on purpose.
         const HandInput grasping[2]{detach.taking(hands[0],0),detach.taking(hands[1],1)};
@@ -764,7 +799,8 @@ public:
             handWas[i]=poses[i].basis.position;handThere[i]=poses[i].visible;
         }
         heldOff[0]=heldOff[1]={};
-        aux.held[0]=aux.held[1]=voice.held[0]=voice.held[1]=master.held[0]=master.held[1]={};
+        displaySwitch.held[0]=displaySwitch.held[1]={};
+        aux.held[0]=aux.held[1]=voice.held[0]=voice.held[1]=master.held[0]=master.held[1]=sense.held[0]=sense.held[1]={};
         for(int i=0;i<2;++i) if(poses[i].visible && poses[i].actuator[3]==0 && !levers.side[i].latched && seat.owner!=i && gripPick.pitch!=i && deckPick.hand!=i){
             // No collision or magnet feedback in the button zone.
             heldOff[i]=scale(handStop.held(i),1-(mapped?PanelGuide::nearButton(poses[i],i):0.f));
@@ -775,7 +811,8 @@ public:
             else if(points && heldWas[i]) poses[i].sway.drawn=minus(heldOff[i],*heldWas[i]);     // for StickKeys alone
             poses[i].sway.held=heldOff[i];
             heldNow[i]=points?std::optional<Vec>(heldOff[i]):std::nullopt;
-            aux.held[i]=voice.held[i]=master.held[i]=heldOff[i];
+            displaySwitch.held[i]=heldOff[i];
+            aux.held[i]=voice.held[i]=master.held[i]=sense.held[i]=heldOff[i];
             poses[i].basis.position=plus(poses[i].basis.position,heldOff[i]);
         }
         for(int i=0;i<2;++i) heldWas[i]=std::exchange(heldNow[i],std::nullopt);
@@ -839,6 +876,13 @@ public:
             allyStand.step(dt,allyView.left>0 && !coopLine.stands() && !starting() && damageState()!=2);
             ally.show(dt,allyView.on);
             optionPad.update(poses,dt,controlsLive && optionsMapped && !aux.purging());
+            // SENS, by the same rules. The hand that has only just let go of its stick means none of them (StickKeys::after).
+            for(int i=0;i<2;++i){
+                sense.follow(i,viewchoice::stageOf(viewchoice::get(i?viewchoice::SenseRight:viewchoice::SenseLeft)));
+                sense.rests[i]=fingerPoint.free_[i]<StickKeys::after || ignition.busy(i);
+            }
+            sense.update(poses,dt,controlsLive && senseMapped && !aux.purging());
+            sense.swing(dt);
         }
         if(!controlsLive && !inputPaused && (menuUp || ride.on || ignition.pausePulse || adjusting())) scan.rest();
         else scan.update(dt,controlsLive,poses,-1,aux.autoHand,aux.purging());
@@ -855,6 +899,14 @@ public:
         for(int i=0;i<2;++i) master.taken[i]=ignition.busy(i);
         master.update(poses,dt,masterMapped && mapped && radioLive && voice.digit()<0 && (!inputPaused || RestartHands::voiceClear(poses)));
         master.swing(dt);
+        // DISPLAY, by the same rules. The hand at the lever below it means that one.
+        for(int i=0;i<2;++i){
+            displaySwitch.taken[i]=ignition.busy(i) || deckPick.hand==i;
+            displaySwitch.grips[i]=deckMapped && deckPick.away(hands[i],i,pair.panel)<DisplaySwitch::beside;
+        }
+        displaySwitch.update(poses,dt,glassMapped && mapped && radioLive && (!inputPaused || RestartHands::voiceClear(poses)),viewchoice::get(viewchoice::SeeThrough)==1);
+        displaySwitch.swing(dt);
+        glass.step(displaySwitch.through && !starting() && damageState()!=2 && ignition.done(),dt);
         // PITCH LOCK: whenever COM and VOL can be used, also while the AC is down.
         const bool pitchMay=pitchMapped && mapped && radioLive && (!inputPaused || RestartHands::voiceClear(poses));
         pitchLever.update(gripPick.pitch,gripPick.at,dt,pitchMay,viewchoice::get(viewchoice::PitchLock)==1);
@@ -888,12 +940,14 @@ public:
         if(armPanel.mask()!=traced) feel.press(armPanel.by,armtrace::Panel::pivot((armPanel.mask()^traced)&armtrace::left?0u:1u));
         feel.press(ally.by,AllyButton::face);
         if(optionPad.by>=0) feel.press(optionPad.by,OptionPad::face(std::max(0,optionPad.pressed)));
+        feel.press(sense.by,sense.place);
         feel.press(voice.by,VoicePanel::socket);
         if(ignition.relay>=0){
             static constexpr Vec racks[Ignition::relays]={{.42f,.42f,.30f},{-.30f,.46f,-.42f},{.32f,.44f,-.40f},{-.10f,.50f,.62f},{-.44f,.50f,.36f},{.05f,1.62f,.55f}};
             feel.relay(ignition.relay%2,racks[ignition.relay]);
         }
         feel.press(master.by,MasterLever::socket);
+        feel.press(displaySwitch.by,displaySwitch.tip());
         for(int k=0;k<PanelButtons::Count;++k) feel.press(panelButtons.by[k],PanelButtons::face(k));
         feel.knob(voice.adjusting()?voice.digit()%2:-1,voice.volume,VoicePanel::knob);
         feel.press(pitchLever.by,pitchLever.tip());
@@ -915,11 +969,11 @@ public:
             touch[i]={};
             // The toggles of the start stand right ahead of the keys before the stick: in flight none of them draws a finger over.
             if(!(ignition.toggled(i) && !starting() && (aux.atDesk(i) || !ignition.touch(i).on))) of(ignition);
-            of(panelButtons);of(armPanel);of(aux);of(ally);of(optionPad);
+            of(displaySwitch);of(panelButtons);of(armPanel);of(aux);of(ally);of(optionPad);
         }
         // A button that was down under the finger and is not any more has come up. Not what stays where it is put.
         for(int i=0;i<2;++i){
-            const bool springs=touch[i].on && !(aux.purging() && aux.touch(i).on) && !armPanel.touch(i).on && (!ignition.touch(i).on || ignition.slot(i)==Ignition::Starter);
+            const bool springs=touch[i].on && !(aux.purging() && aux.touch(i).on) && !armPanel.touch(i).on && !displaySwitch.touch(i).on && (!ignition.touch(i).on || ignition.slot(i)==Ignition::Starter);
             if(capUp[i].step(touch[i].on,springs && touch[i].depth>=fingerfeel::now().fires,touch[i].face,dt) && radioLive && poses[i].visible) feel.comesUp(i,capUp[i].at);
         }
         const GlovePose tracked[2]{poses[0],poses[1]};

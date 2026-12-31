@@ -20,14 +20,14 @@
 
 namespace ac6::options {
 // The three of the voice are for whoever does not reach the switch, the button and the knob of the cockpit.
-enum Row : int { View, Voice, Volume, Body, Head, Toggle, StickPitch, StickTurn, Filter, Startup, Light, Cutscenes, Steady, HeadBob, Arms, Legs, NearArms, Mute, BodySize, PitchLock, AllyTag, StickDetach, Count };
+enum Row : int { View, Voice, Volume, Body, Head, Toggle, StickPitch, StickTurn, Filter, Startup, Light, Cutscenes, Steady, HeadBob, Arms, Legs, NearArms, Mute, BodySize, PitchLock, AllyTag, StickDetach, SenseLeft, SenseRight, SeeThrough, Count };
 // The groups of VR MENU, each a page of its own, and the rows in the order they are shown. The launcher has the same groups and order.
 enum Group : int { Handling, OwnAc, Picture, Talk, Groups };
-inline constexpr std::array<Row, Count> kOrder{Steady, NearArms, HeadBob, PitchLock, Filter, Toggle, StickPitch, StickTurn, StickDetach, Startup, Body, BodySize, Head, Arms, Legs, View, AllyTag, Cutscenes, Light, Voice, Mute, Volume};
+inline constexpr std::array<Row, Count> kOrder{Steady, NearArms, HeadBob, PitchLock, Filter, Toggle, StickPitch, StickTurn, SenseLeft, SenseRight, StickDetach, Startup, Body, BodySize, Head, Arms, Legs, View, AllyTag, SeeThrough, Cutscenes, Light, Voice, Mute, Volume};
 [[nodiscard]] constexpr Group group(int row) {
     switch (row) {
     case Body: case BodySize: case Head: case Arms: case Legs: return OwnAc;
-    case View: case AllyTag: case Cutscenes: case Light: return Picture;
+    case View: case AllyTag: case SeeThrough: case Cutscenes: case Light: return Picture;
     case Voice: case Mute: case Volume: return Talk;
     default: return Handling;
     }
@@ -44,6 +44,9 @@ inline constexpr std::array<Row, Count> kOrder{Steady, NearArms, HeadBob, PitchL
     case PitchLock: return viewchoice::PitchLock;
     case AllyTag: return viewchoice::AllyTag;
     case StickDetach: return viewchoice::StickDetach;
+    case SenseLeft: return viewchoice::SenseLeft;
+    case SenseRight: return viewchoice::SenseRight;
+    case SeeThrough: return viewchoice::SeeThrough;
     default: return {};
     }
 }
@@ -93,6 +96,7 @@ static_assert(viewchoice::kAll[size_t(viewchoice::Steady)].most == int(kSteadyOr
     if (row == Volume) return up ? value + kVolumeStep > 100 ? 100 : value + kVolumeStep : value < kVolumeStep ? 0 : value - kVolumeStep;
     if (row == Steady) return kSteadyOrder[size_t(steadyAt(value) + (up ? 1 : 3)) % kSteadyOrder.size()];
     if (row == HeadBob) return (value + (up ? 1 : 3)) % 4;
+    if (row == SenseLeft || row == SenseRight) return viewchoice::valueOf((viewchoice::stageOf(value) + (up ? 1 : 3)) % 4);
     if (row == BodySize) return (value + (up ? 1 : kSizes - 1)) % kSizes;
     return row == Light ? value == light::Light ? light::Standard : light::Light : !value;
 }
@@ -137,9 +141,22 @@ static_assert(viewchoice::kAll[size_t(viewchoice::Steady)].most == int(kSteadyOr
                                : Words{L"Right control stick: pitch", {L"Inverted (pull up)", L"Standard (push up)"}, L"Inverted: tilt it back to look up. Standard: tilt it forward to look up."};
     case StickTurn: return ja ? Words{L"旋回の操作", {L"操縦桿を倒す", L"操縦桿をひねる"}, L"右の操縦桿での旋回。　倒す：倒した側へ。　ひねる：ひねった側へ。左右には倒れなくなる。"}
                               : Words{L"Turn input", {L"Tilt stick", L"Twist stick"}, L"Tilt: lean the right control stick to the side. Twist: turn it around its own axis; it no longer leans."};
+    // The levers SENS before the sticks: the same values (sense_switches.hpp). By their numbers here, not in the order in which they are shown (viewchoice::stageOf).
+    case SenseLeft: case SenseRight: {
+        const bool left = row == SenseLeft;
+        return ja ? Words{left ? L"左の操縦桿の感度" : L"右の操縦桿の感度", {L"2", L"3", L"4（高）", L"1（低）"},
+                          left ? L"高いほど、少し倒すだけで速く動く。　低いほど、止まる範囲が広い。　左の操縦桿の手前の SENS と同じ設定。"
+                               : L"高いほど、少し倒すだけで速く向く。　4 は、動き始めも早い。　右の操縦桿の手前の SENS と同じ設定。"}
+                  : Words{left ? L"Left control stick: sensitivity" : L"Right control stick: sensitivity", {L"2", L"3", L"4 (high)", L"1 (low)"},
+                          left ? L"High: a small tilt is fast. Low: you tilt more, and the middle where your AC stops is wider. Same as SENS before the stick."
+                               : L"High: a small tilt turns fast. At 4 the view also starts to turn sooner. Same as SENS before the stick."};
+    }
     // The key ALLY TAG of the cockpit: the same value (aux_switches.hpp).
     case AllyTag: return ja ? Words{L"僚機の名前", {L"オフ", L"オン"}, L"オン：僚機の名前と AP を機体の上に表示。　右の操作盤の ALLY TAG と同じ設定。"}
                             : Words{L"Ally tag", {L"Off", L"On"}, L"On: your allies' names and AP above their ACs. The same as the key ALLY TAG on the right console."};
+    // The button DISPLAY of the cockpit: the same value (display_switch.hpp).
+    case SeeThrough: return ja ? Words{L"正面モニターの透過", {L"通常", L"透過"}, L"透過：正面モニターの字の後ろに、外の景色が透けて見える。　モニターの下の DISPLAY と同じ設定。"}
+                               : Words{L"Centre display", {L"Normal", L"See-through"}, L"See-through: the view outside shows through behind its readouts. The same as the button DISPLAY below it."};
     // The key LEVER DETACH of the cockpit: the same value.
     case StickDetach: return ja ? Words{L"操縦桿分離モード", {L"オフ", L"オン"}, L"オン：握った操縦桿が基部から外れ、手に付く。　移動と照準はスティック、GRIP で肩武器、右の A でジャンプ、B でクイックブースト。"}
                                 : Words{L"Lever detach", {L"Off", L"On"}, L"On: control sticks you grip come off. Thumbsticks move and aim, GRIP: shoulder weapons, right A: jump, B: quick boost."};
@@ -201,7 +218,13 @@ struct Told { std::wstring_view code, what, value; int count{}, at{}; explicit o
     case Legs: return part(L"LEG", ja ? L"脚部" : L"Legs");
     case NearArms: return ja ? say(L"CQC", L"近接時の腕", L"そのまま", L"近い所だけ消す") : say(L"CQC", L"Melee arms", L"Whole", L"Near off");
     case AllyTag: return ja ? say(L"ALLY TAG", L"僚機の名前", L"オフ", L"オン") : say(L"ALLY TAG", L"Ally tag", L"Off", L"On");
+    case SeeThrough: return ja ? say(L"DISPLAY", L"正面モニター", L"通常", L"透過") : say(L"DISPLAY", L"Centre display", L"Normal", L"See-through");
     case StickDetach: return ja ? say(L"LEVER DETACH", L"操縦桿分離モード", L"オフ", L"オン") : say(L"LEVER DETACH", L"Lever detach", L"Off", L"On");
+    case SenseLeft: case SenseRight: {
+        if (value < 0 || value > 3) return {};
+        const auto w = words(row, ja);
+        return {L"SENS", ja ? w.name : row == SenseLeft ? L"Left stick" : L"Right stick", w.at[size_t(value)], 4, viewchoice::stageOf(value)};
+    }
     case PitchLock: return ja ? say(L"PIT", L"ピッチロック", L"切", L"入") : say(L"PIT", L"Pitch lock", L"Off", L"On");
     default: return {};
     }
@@ -216,11 +239,11 @@ struct Told { std::wstring_view code, what, value; int count{}, at{}; explicit o
 // The names of settings that are gone stay, so that a file of an earlier version can be read.
 // AC6VR.cockpit.ini is the launcher's file: lines NAME=0 or NAME=1 (LIGHT up to 2, BOOT_SOUND up to 5), every name once. One line is
 // replaced here, everything else stays, also a line NAME=digit that a later launcher writes. Anything else in it: left alone.
-inline constexpr std::array<const char*, 33> kNames{"BODY", "STARTUP", "FILTER", "GAUGES", "TOGGLE", "SHARPEN", "AIM_FOLLOW", "SPLIT", "HITS", "CUTSCENES", light::kName, boot::kName,
+inline constexpr std::array<const char*, 36> kNames{"BODY", "STARTUP", "FILTER", "GAUGES", "TOGGLE", "SHARPEN", "AIM_FOLLOW", "SPLIT", "HITS", "CUTSCENES", light::kName, boot::kName,
                                                    "VIEW", "DISPLAY", "MIRROR", "STICK_PITCH", "STICK_TURN", "HIDE_HEAD", "STEADY", "HEAD_BOB", "HIDE_ARMS", "HIDE_LEGS", "HIDE_WEAPONS", "NEAR_ARMS", "BODY_SIZE", "PITCH_LOCK",
-                                                   "STICK_SWAP", "STICK_DETACH", "ALLY_TAG", "MASTER_VOL", "VOICE_MUTE", "VOICE_VOL", "VOICE_VOL_LOW"};   // the last four: panel_memory.hpp
+                                                   "STICK_SWAP", "STICK_DETACH", "ALLY_TAG", "SENSE_LEFT", "SENSE_RIGHT", "SEE_THROUGH", "MASTER_VOL", "VOICE_MUTE", "VOICE_VOL", "VOICE_VOL_LOW"};   // the last four: panel_memory.hpp
 inline constexpr size_t kPanelNames = size_t(std::ranges::find(kNames, std::string_view("MASTER_VOL")) - kNames.begin());
-[[nodiscard]] constexpr int most(std::string_view name) { return name == "BODY_SIZE" ? kSizes - 1 : name == light::kName ? light::Count - 1 : name == boot::kName ? boot::kCount - 1 : name == "STEADY" || name == "HEAD_BOB" ? 3 : name == "MASTER_VOL" ? 2 : name.starts_with("VOICE_VOL") ? 9 : 1; }
+[[nodiscard]] constexpr int most(std::string_view name) { return name == "BODY_SIZE" ? kSizes - 1 : name == light::kName ? light::Count - 1 : name == boot::kName ? boot::kCount - 1 : name == "STEADY" || name == "HEAD_BOB" || name.starts_with("SENSE_") ? 3 : name == "MIRROR" || name == "MASTER_VOL" ? 2 : name.starts_with("VOICE_VOL") ? 9 : 1; }
 // What the left panel of the cabin keeps, no rows of any page (panel_memory.hpp): the lever of the volume, 0 down to 2 up; MUTE; VOL in two digits.
 enum Panel : int { PanelLever = 100, PanelMute, PanelTens, PanelOnes };
 // nullptr: the row is for this session only.
@@ -232,7 +255,7 @@ enum Panel : int { PanelLever = 100, PanelMute, PanelTens, PanelOnes };
 }
 // Written only once chosen, so that a better first value of a later version still counts: those with more values, and the newer ones.
 [[nodiscard]] constexpr bool chosenOnly(std::string_view name) {
-    return most(name) > 1 || name == "CUTSCENES" || name == "VIEW" || name == "DISPLAY" || name == "MIRROR" || name == "NEAR_ARMS" || name == "PITCH_LOCK" || name == "ALLY_TAG" || name == "VOICE_MUTE" || name.starts_with("HIDE_") || name.starts_with("STICK_");
+    return most(name) > 1 || name == "CUTSCENES" || name == "VIEW" || name == "DISPLAY" || name == "MIRROR" || name == "NEAR_ARMS" || name == "PITCH_LOCK" || name == "ALLY_TAG" || name == "SEE_THROUGH" || name == "VOICE_MUTE" || name.starts_with("HIDE_") || name.starts_with("STICK_");
 }
 // `now` gives the value a name has in this session, for a file that does not exist yet.
 template <class Now>

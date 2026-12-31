@@ -23,8 +23,14 @@ class CabinEdges {
     Ptr<ID3D12RootSignature> root;
     Ptr<ID3D12PipelineState> pipeline,marks,over;
     Ptr<ID3D12DescriptorHeap> heap,dsv,rtvs;
-    UINT increment{};
+    UINT increment{},depthStep{};
+    ID3D12Resource* rightDepth{};     // the depth of the right eye, where it has one of its own
     static constexpr UINT slots=3;
+    D3D12_CPU_DESCRIPTOR_HANDLE depthView(ID3D12Resource* depth) const {
+        auto at=dsv->GetCPUDescriptorHandleForHeapStart();
+        if(rightDepth && depth==rightDepth) at.ptr+=depthStep;
+        return at;
+    }
     static constexpr char shader[]=R"hlsl(
 cbuffer Size:register(b0){float2 texel;float encoded;float near_;};
 Texture2D<float4> picture:register(t0);
@@ -93,7 +99,7 @@ public:
     }
     bool ready() const {return pipeline!=nullptr;}
     // depth: R32_TYPELESS. The colours come from a copy of the eye that the cabin keeps for its emergency camera.
-    bool open(ID3D12Device* d,DXGI_FORMAT format,ID3D12Resource* depth){
+    bool open(ID3D12Device* d,DXGI_FORMAT format,ID3D12Resource* depth,ID3D12Resource* ofRight=nullptr){
         device=d;
         marks.Reset();over.Reset();
         D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV,2,0,0,0};
@@ -117,13 +123,16 @@ public:
         increment=d->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         D3D12_DESCRIPTOR_HEAP_DESC h{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,4*slots,D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE};
         if(FAILED(d->CreateDescriptorHeap(&h,IID_PPV_ARGS(&heap)))) return false;
-        h={D3D12_DESCRIPTOR_HEAP_TYPE_DSV,1,D3D12_DESCRIPTOR_HEAP_FLAG_NONE};
+        h={D3D12_DESCRIPTOR_HEAP_TYPE_DSV,2,D3D12_DESCRIPTOR_HEAP_FLAG_NONE};
         if(FAILED(d->CreateDescriptorHeap(&h,IID_PPV_ARGS(&dsv)))) return false;
         h={D3D12_DESCRIPTOR_HEAP_TYPE_RTV,1,D3D12_DESCRIPTOR_HEAP_FLAG_NONE};
         if(FAILED(d->CreateDescriptorHeap(&h,IID_PPV_ARGS(&rtvs)))) return false;
         D3D12_DEPTH_STENCIL_VIEW_DESC view{};
         view.Format=DXGI_FORMAT_D32_FLOAT;view.ViewDimension=D3D12_DSV_DIMENSION_TEXTURE2D;view.Flags=D3D12_DSV_FLAG_READ_ONLY_DEPTH;
         d->CreateDepthStencilView(depth,&view,dsv->GetCPUDescriptorHandleForHeapStart());
+        rightDepth=ofRight;
+        depthStep=d->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+        if(rightDepth) d->CreateDepthStencilView(rightDepth,&view,depthView(rightDepth));
         D3D12_GRAPHICS_PIPELINE_STATE_DESC g{};
         g.pRootSignature=root.Get();
         g.VS={vs->GetBufferPointer(),vs->GetBufferSize()};g.PS={ps->GetBufferPointer(),ps->GetBufferSize()};
@@ -185,7 +194,7 @@ public:
         l->ResourceBarrier(n,b);
         const float nothing[4]{};
         l->ClearRenderTargetView(to,nothing,0,nullptr);
-        const auto ds=dsv->GetCPUDescriptorHandleForHeapStart();
+        const auto ds=depthView(depth);
         l->OMSetRenderTargets(1,&to,FALSE,&ds);
         l->SetPipelineState(marks.Get());
         l->SetGraphicsRootSignature(root.Get());
@@ -225,7 +234,7 @@ public:
         D3D12_RESOURCE_BARRIER b{};
         b.Transition={depth,0,D3D12_RESOURCE_STATE_DEPTH_WRITE,D3D12_RESOURCE_STATE_DEPTH_READ|D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE};
         l->ResourceBarrier(1,&b);
-        const auto ds=dsv->GetCPUDescriptorHandleForHeapStart();
+        const auto ds=depthView(depth);
         l->OMSetRenderTargets(1,&rtv,FALSE,&ds);
         l->SetPipelineState(pipeline.Get());
         l->SetGraphicsRootSignature(root.Get());

@@ -159,6 +159,16 @@ void views(){
             CHECK(!v.step(start+3050000,over) && !v.holding());
         }
     }
+    {   // Not for the view for a while (LEVER DETACH, 233): what was held is gone, and the thumb that is over still is no new push.
+        ViewBack v;
+        for(int i=0;i<30;++i) CHECK(!v.step(i*100000,over) && v.holding());
+        v.wait();
+        CHECK(!v.holding() && !v.elapsed(2950000));
+        for(int i=30;i<80;++i) CHECK(!v.step(i*100000,over) && !v.holding());
+        CHECK(!v.step(8000000,rest));
+        for(int i=0;i<30;++i) CHECK(!v.step(8100000+i*100000,over) && v.holding());
+        CHECK(v.step(11100000,over));
+    }
     ViewBack v;
     CHECK(!v.step(0,over) && !v.step(3000000,over) && v.holding()); // no credit for a gap
     CHECK(!v.step(1,over) && v.holding()); // a new clock begins a new hold

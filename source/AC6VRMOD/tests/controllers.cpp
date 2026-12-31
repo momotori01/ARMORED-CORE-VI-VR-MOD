@@ -206,7 +206,7 @@ struct Desk : Run {
         hand[i].position.x+=.05f;hand[i].over=asideRight;frame();
         const auto p=pad();
         hand[i].position=was;hand[i].over=notAside;frame();
-        if(!i) for(int k=0;k<12;++k){const auto left=xr.pad();if(!left || !(left->sThumbLX || left->sThumbLY)) break;frame();}         // the left one goes on for .12 s (leverfeel::Walk::over)
+        if(!i) for(int k=0;k<30;++k){const auto left=xr.pad();if(!left || !(left->sThumbLX || left->sThumbLY)) break;frame();}         // the left one goes on for .3 s (leverfeel::Walk::hold)
         return (i?p.sThumbRX:p.sThumbLX)>8000;
     }
 };
@@ -636,7 +636,7 @@ void rests(Desk& d,Display& xr){
         // Then everything as ever.
         lever(0,up);d.frame();
         CHECK(d.pad().sThumbLY>30000 && !d.pad().wButtons);
-        lever(0,{});for(int k=0;k<12;++k) d.frame();      // it goes on for .12 s (leverfeel::Walk::over)
+        lever(0,{});for(int k=0;k<30;++k) d.frame();      // it goes on for .3 s (leverfeel::Walk::hold)
         d.set(1,{{trigger,on}},true);d.frame();
         CHECK(same(d.pad(),pull(1)));
         d.set(1,{{trigger,on}},false);d.frame();
@@ -851,6 +851,21 @@ void detached(Desk& d,Display& xr){
     CHECK(!cab.detach.any() && cab.detach.say()==Say::None);
     xr.simulatedDetach(true);frames(3);
     CHECK(!cab.detach.any() && cab.detach.say()==Say::Take && cab.detach.missing()==3);
+    // BACKLOG 233: the right thumb to a side brings back no view and levels no aim while a stick is off. Tenths of a second: how often the view went
+    // back, and in how many of them the hand hummed for it.
+    const auto held=[&](int n){
+        std::pair<int,int> got{};
+        for(int k=0;k<n;++k){xr.simulatedViewUs=xr.simulatedViewUs.value_or(0)+100000;d.frame();got.first+=d.reset;got.second+=recenterPulse;}
+        return got;
+    };
+    const auto none=std::pair{0,0};
+    if(!vive){
+        felt={};felt.on=true;
+        d.set(1,thumb(right),true);CHECK(held(10)==std::pair(0,10));         // both on their mounts: it has begun
+        d.squeeze(0,light);frames(3);CHECK(cab.detach.out(0) && !cab.detach.out(1) && !recenterPulse && !xr.levelHand());
+        CHECK(held(35)==none);                                                // the left one came off: dropped
+        d.set(1,thumb(right),false);frames(2);
+    }
     for(int i=0;i<2;++i){
         d.squeeze(i,light);frames(3);
         CHECK(cab.detach.out(i) && !cab.levers.side[i].latched && xr.leverHeld());
@@ -865,7 +880,7 @@ void detached(Desk& d,Display& xr){
         const auto p=d.pad();
         const float x=(i?p.sThumbRX:p.sThumbLX)/32767.f,y=(i?p.sThumbRY:p.sThumbLY)/32767.f;
         CHECK(!p.wButtons && std::abs(x-v.x)<.07f && std::abs(y-v.y)<.07f && !(i?p.sThumbLX || p.sThumbLY:p.sThumbRX || p.sThumbRY));
-        CHECK(vive || xr.viewThumb());
+        CHECK(vive || (xr.viewThumb() && !xr.levelHand() && held(i && v.x>0?35:2)==none));
         d.set(i,thumb(v),false);d.frame();
         CHECK(same(d.pad(),{}));
     }
@@ -898,9 +913,10 @@ void detached(Desk& d,Display& xr){
         CHECK(same(d.pad(),key(LeverDetach::upper.ahead)));
         d.set(1,thumb(up),false);frames(40);CHECK(same(d.pad(),{}));
         d.set(1,thumb(left),true);d.frame();
-        const auto level=xr.levelHand();
-        CHECK(level && level->x==-1 && !d.pad().wButtons && !d.pad().sThumbRX);
+        CHECK(!xr.levelHand() && !d.pad().wButtons && !d.pad().sThumbRX);
         d.set(1,thumb(left),false);d.frame();
+        d.set(1,thumb(right),true);CHECK(held(35)==none && !xr.levelHand() && !d.pad().wButtons && !d.pad().sThumbRX);
+        d.set(1,thumb(right),false);d.frame();
         // A squeeze just after a button of that hand waits for `letting`: nothing for the first moment, then the shot.
         layers(false);d.squeeze(0,hard);frames(4);
         if(d.force) CHECK(!(d.pad().wButtons&XINPUT_GAMEPAD_LEFT_SHOULDER));
@@ -997,10 +1013,19 @@ void detached(Desk& d,Display& xr){
     // Off: they stay until the hand brings them back, and there a closed hand has its stick as ever.
     xr.simulatedDetach(false);frames(3);
     CHECK(cab.detach.any() && cab.detach.say()==Say::Return && cab.detach.missing()==3);
+    if(!vive){d.set(1,thumb(right),true);CHECK(held(35)==none);}
     for(int i=0;i<2;++i){
         d.squeeze(i,light);d.reach(i,grips[i],0);frames(4);
         CHECK(!cab.detach.out(i) && cab.levers.side[i].latched && !d.pad().wButtons);
+        if(!i && !vive) CHECK(held(5)==none && !xr.levelHand());             // the right one is still off
         CHECK(d.holds(i));
+    }
+    if(!vive){                                                                // both back: as ever, but from a new push only
+        CHECK(held(35)==none && xr.levelHand());
+        d.set(1,thumb(right),false);d.frame();
+        d.set(1,thumb(right),true);CHECK(held(35)==std::pair(1,30));
+        d.set(1,thumb(right),false);d.frame();
+        felt.on=false;
     }
     CHECK(cab.detach.say()==Say::Locked && !cab.detach.any());
     for(int i=0;i<2;++i) d.squeeze(i,0);

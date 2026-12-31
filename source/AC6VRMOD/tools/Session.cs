@@ -336,7 +336,7 @@ sealed class Session
     public const string CrashNote="offline/addons/AC6VR.crash.txt";       // src/crash_note.hpp
     const string Log="offline/addons/AC6VR.log", Went="AC6VR.last-start.txt", LoaderLog="me3.log";
     public static readonly string[] Files={Log,CrashNote,"offline/addons/game-data.log","offline/boot.log","offline/ReShade.log","preflight.log",
-                                           "garage-session.log",Went,"AC6VR.cockpit.ini","AC6VR.picture.ini","AC6VR.launcher.ini"};
+                                           "garage-session.log",Went,"AC6VR.cockpit.ini","AC6VR.picture.ini","AC6VR.launcher.ini",OtherMods.Said};
     public static string Flat(string name) { return name.Replace('/','_'); }
     readonly string root, folder;                      // folder: null for the last start, whose files lie where they were written
     public DateTime From, To;                          // of the log; the same when nothing is known

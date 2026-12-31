@@ -65,7 +65,8 @@ float3 tracePanel(float3 c,float3 pos,float3 n,uint mask){
 // hatched, dimmed to a faint reading and marked LOCKED. `field` is the
 // background below the instruments, which stays as it is.
 static const uint lockLetters[6]={10,9,12,20,8,4};
-float3 weaponLock(float2 uv,float3 c,float3 field){
+// clear: how much the outside shows through (SEE-THROUGH): thinner stripes. keep: how much of it stays, less round the letters.
+float3 weaponLock(float2 uv,float3 c,float3 field,float clear,inout float keep){
     const float aspect=2.57;    // display width over height
     float2 aa=max(fwidth(uv),float2(.0005,.0013));
     float2 centre=float2(.7275,.802);
@@ -87,7 +88,8 @@ float3 weaponLock(float2 uv,float3 c,float3 field){
     float hatch=saturate(.5+(.13-stripe)/edge)*(1-gap);
     float frame=inside-startupBox(uv-centre,float2(.2445,.168),aa);
     float3 amber=float3(1,.36,.045);
-    float3 lit=field+.28*(c-field)+amber*(.21*hatch+.55*frame);
+    float3 lit=field+.28*(c-field)+amber*((.21-.12*clear)*hatch+.55*frame);
+    keep*=1-.6*gap*clear;
     lit=lerp(lit,amber*float3(1,1.15,1.6),ink);
     return lerp(c,lit,inside);
 }

@@ -4,6 +4,7 @@
 //   pause_menu_test <folder> <pictures of the guide>   and the panel's pixels, for a look
 //   pause_menu_test bench <pictures of the guide>      the time on this PC's own graphics card
 #include "pause_menu_layer.hpp"
+#include "lever_feel.hpp"
 #include "body_choice.hpp"
 #include "menu_keys.hpp"
 #include "pause_page.hpp"
@@ -276,7 +277,7 @@ void file(){
     }
     for(const bool ja:{false,true}) for(int row=0;row<Count;++row) for(const bool grey:{false,true}){
         const auto w=words(row,ja,grey);
-        CHECK(!w.name.empty() && !w.help.empty() && (row==Volume || !w.at[row==Steady || row==HeadBob?3:row==options::Light?2:1].empty()));
+        CHECK(!w.name.empty() && !w.help.empty() && (row==Volume || !w.at[row==Steady || row==HeadBob || row==SenseLeft || row==SenseRight?3:row==options::Light?2:1].empty()));
     }
     for(const bool ja:{false,true}) for(int i=0;i<pm::Items;++i) CHECK(!pm::texts(ja).item[size_t(i)].empty() && !pm::texts(ja).help[size_t(i)].empty());
     // The nine buttons at the right: what they say fits the two lines of the panel (12 and 10 wide letters; one more in the first makes it a little smaller, option_words.hpp), and each value says its own.
@@ -322,7 +323,7 @@ void file(){
         CHECK(edited(file,"BODY_SIZE",0,no)==file+"BODY_SIZE=0\r\n" && edited(file+"BODY_SIZE="+last+"\r\n","BODY",0,no)=="BODY=0\r\nLIGHT=2\r\nBODY_SIZE="+last+"\r\n" && !edited(file+"BODY_SIZE="+std::to_string(kSizes)+"\r\n","BODY",0,no));
     }
     // view_choice.hpp: what is not made yet has no name, no value and no row; what is made has all of them.
-    for(const int row:{int(Steady),int(HeadBob),int(Arms),int(Legs),int(NearArms),int(options::PitchLock),int(options::AllyTag)}){
+    for(const int row:{int(Steady),int(HeadBob),int(Arms),int(Legs),int(NearArms),int(options::PitchLock),int(options::AllyTag),int(options::SeeThrough),int(options::StickDetach),int(SenseLeft),int(SenseRight)}){
         const auto w=*choiceOf(row);
         const auto& one=viewchoice::kAll[size_t(w)];
         CHECK(madeRow(row)==(one.env!=nullptr) && madeRow(row)==(name(row)!=nullptr));
@@ -376,11 +377,39 @@ void file(){
     CHECK(std::ranges::none_of(kOrder,[](Row r){return name(r)==std::string_view("HIDE_WEAPONS").data() || (name(r) && std::string_view(name(r))=="HIDE_WEAPONS");}));
     CHECK(edited(old+"HIDE_WEAPONS=1\r\n","NEAR_ARMS",0,on)==old+"HIDE_WEAPONS=1\r\nNEAR_ARMS=0\r\n" && edited(old+"NEAR_ARMS=0\r\n","NEAR_ARMS",1,on)==old+"NEAR_ARMS=1\r\n" && !edited(old+"NEAR_ARMS=2\r\n","HITS",true,on));
     CHECK(int(NearArms)==16 && kPad[7]==NearArms && name(NearArms)==std::string("NEAR_ARMS") && !viewchoice::kAll[size_t(viewchoice::NearArms)].first && options::words(NearArms,true).at[1]!=options::words(NearArms,true).at[0]);
+    // The launcher's row for the window on the monitor: 0 left, 1 right, 2 from between them. A file that has it stays one that the game can change.
+    CHECK(most("MIRROR")==2 && chosenOnly("MIRROR") && std::ranges::none_of(kOrder,[](Row r){return name(r) && std::string_view(name(r))=="MIRROR";}));
+    CHECK(edited(old+"MIRROR=2\r\n","HITS",true,on)==old+"HITS=1\r\nMIRROR=2\r\n" && edited(old+"MIRROR=1\r\n","HITS",true,on)==old+"HITS=1\r\nMIRROR=1\r\n" && !edited(old+"MIRROR=3\r\n","HITS",true,on));
     // The pitch lock: on without a line, kept like the others, no button, not touched by RST; one row.
     CHECK(int(options::PitchLock)<int(options::Count) && first(options::PitchLock)==1 && name(options::PitchLock)==std::string("PITCH_LOCK") && chosenOnly("PITCH_LOCK") && most("PITCH_LOCK")==1);
     CHECK(std::ranges::count(kOrder,options::PitchLock)==1 && group(options::PitchLock)==Handling && std::ranges::find(kPad,options::PitchLock)==kPad.end());
     CHECK(following(options::PitchLock,1)==0 && following(options::PitchLock,0,false)==1 && words(options::PitchLock,true).at[1]==told(options::PitchLock,1,true).value &&
           words(options::PitchLock,true).name==told(options::PitchLock,0,true).what && words(options::PitchLock,false).at[0]==told(options::PitchLock,0,false).value);
+    // How each stick answers (234, 246): four stages, the same as the levers SENS before the sticks; the left one at 4 and the right one at 3 without a line, which is what
+    // they always were. The numbers in the file are older than the first stage: 0, 1 and 2 were low, medium and max, and are still those. Two rows under what the right stick
+    // does, no button of the nine and not touched by RST.
+    CHECK(first(SenseLeft)==2 && first(SenseRight)==1 && name(SenseLeft)==std::string("SENSE_LEFT") && name(SenseRight)==std::string("SENSE_RIGHT"));
+    CHECK(viewchoice::stageOf(first(SenseLeft))==leverfeel::first(0) && viewchoice::stageOf(first(SenseRight))==leverfeel::first(1));
+    CHECK(*(std::ranges::find(kOrder,SenseLeft)-1)==StickTurn && *(std::ranges::find(kOrder,SenseLeft)+1)==SenseRight && std::ranges::count(kOrder,SenseLeft)==1 && std::ranges::count(kOrder,SenseRight)==1);
+    for(const int row:{int(SenseLeft),int(SenseRight)}){
+        const std::string line=name(row);
+        CHECK(group(row)==Handling && std::ranges::find(kPad,row)==kPad.end() && most(line)==3 && chosenOnly(line) && !told(row,4,true) && !told(row,-1,true));
+        for(const int v:{0,1,2,3}){
+            const int stage=viewchoice::stageOf(v);
+            CHECK(viewchoice::valueOf(stage)==v && stage==(v==3?0:v+1) && viewchoice::stageOf(following(row,v))==(stage+1)%4 && following(row,following(row,v),false)==v);
+            for(const bool ja:{false,true}){
+                const auto t=told(row,v,ja);
+                CHECK(t.code==L"SENS" && t.count==4 && t.at==stage && t.value==words(row,ja).at[size_t(v)] && t.value[0]==L'1'+stage && wide(t.what)<=24 && wide(t.value)<=20);
+            }
+            CHECK(edited(old,line,v,on)==old+line+"="+std::to_string(v)+"\r\n" && edited(old+line+"=1\r\n",line,v,on)==old+line+"="+std::to_string(v)+"\r\n");
+            CHECK(edited(old+line+"="+std::to_string(v)+"\r\n","STICK_PITCH",0,on)->find(line+"="+std::to_string(v)+"\r\n")!=std::string::npos);       // what RST writes leaves it
+        }
+        CHECK(!edited(old+line+"=4\r\n","HITS",true,on));
+        CHECK(words(row,true).at[3]==L"1（低）" && words(row,true).at[2]==L"4（高）" && words(row,false).at[3]==L"1 (low)" && words(row,false).at[2]==L"4 (high)");
+    }
+    CHECK(words(SenseLeft,true).name==L"左の操縦桿の感度" && words(SenseRight,true).name==L"右の操縦桿の感度" && words(SenseLeft,false).name!=words(SenseRight,false).name);
+    // The page with the most rows ends above its explanation: rows() and foot() of pause_menu_layer.hpp.
+    for(int g=0;g<Groups;++g) CHECK(150+68*(std::ranges::count_if(kOrder,[&](Row r){return group(r)==g;})-1)+35<984-18);
     // The key ALLY TAG on the right panel: off without a line, kept like the others, not one of the nine and not touched by RST; one row, under the view. LEVER SWAP, there before it, is a name that is gone.
     CHECK(int(options::AllyTag)<int(options::Count) && !first(options::AllyTag) && name(options::AllyTag)==std::string("ALLY_TAG") && chosenOnly("ALLY_TAG") && most("ALLY_TAG")==1);
     CHECK(std::ranges::count(kOrder,options::AllyTag)==1 && *(std::ranges::find(kOrder,options::AllyTag)-1)==View && group(options::AllyTag)==Picture);
@@ -391,6 +420,14 @@ void file(){
     CHECK(edited(old+"STICK_SWAP=1\r\n","ALLY_TAG",1,on)->find("ALLY_TAG=1\r\n")!=std::string::npos && std::ranges::none_of(kOrder,[](Row r){return name(r) && std::string_view(name(r))=="STICK_SWAP";}));
     CHECK(told(options::AllyTag,1,true).code==L"ALLY TAG" && told(options::AllyTag,1,true).what==L"僚機の名前" && told(options::AllyTag,1,true).value==L"オン" && told(options::AllyTag,0,true).value==L"オフ" &&
           told(options::AllyTag,1,false).what==L"Ally tag" && told(options::AllyTag,0,false).value==L"Off" && told(options::AllyTag,1,false).value==L"On" && !told(options::AllyTag,2,true));
+    // The button DISPLAY below the centre display: as ever without a line, kept once chosen, one row under ALLY TAG, none of the nine buttons, and RST leaves it.
+    CHECK(int(options::SeeThrough)<int(options::Count) && !first(options::SeeThrough) && name(options::SeeThrough)==std::string("SEE_THROUGH") && chosenOnly("SEE_THROUGH") && most("SEE_THROUGH")==1);
+    CHECK(std::ranges::count(kOrder,options::SeeThrough)==1 && *(std::ranges::find(kOrder,options::SeeThrough)-1)==options::AllyTag && group(options::SeeThrough)==Picture && std::ranges::find(kPad,options::SeeThrough)==kPad.end());
+    CHECK(following(options::SeeThrough,0)==1 && following(options::SeeThrough,1)==0);
+    CHECK(edited(old,"SEE_THROUGH",1,on)==old+"SEE_THROUGH=1\r\n" && edited(old+"SEE_THROUGH=1\r\n","SEE_THROUGH",0,on)==old+"SEE_THROUGH=0\r\n" && !edited(old+"SEE_THROUGH=2\r\n","HITS",true,on));
+    CHECK(edited(old+"SEE_THROUGH=1\r\n","STICK_PITCH",0,on)->find("SEE_THROUGH=1\r\n")!=std::string::npos);
+    CHECK(told(options::SeeThrough,1,true).code==L"DISPLAY" && told(options::SeeThrough,1,true).what==L"正面モニター" && told(options::SeeThrough,1,true).value==L"透過" && told(options::SeeThrough,0,true).value==L"通常" &&
+          told(options::SeeThrough,1,false).what==L"Centre display" && told(options::SeeThrough,0,false).value==L"Normal" && told(options::SeeThrough,1,false).value==L"See-through" && !told(options::SeeThrough,2,true));
     {   // One value for the row and the lever: what the one puts, the other shows.
         Set s;
         for(const int v:{0,1}){viewchoice::choose(*choiceOf(options::PitchLock),v);fill(s);CHECK(s.on[options::PitchLock]==v && viewchoice::get(viewchoice::PitchLock)==v);}
@@ -658,7 +695,10 @@ void picture(unsigned w,unsigned h,const char* folder,const std::wstring& guides
         f.set.on[options::HeadBob]=3;at(options::HeadBob);look("2_settings_bob_3",f);
         f.set.on[options::PitchLock]=1;at(options::PitchLock);look("2_settings_pitch_lock",f);
         at(options::Cutscenes);look("2_settings_cutscenes",f);
+        f.set.on[options::SeeThrough]=1;at(options::SeeThrough);look("2_settings_see_through",f);
         at(options::StickTurn);f.set.on[options::StickPitch]=f.set.on[options::StickTurn]=1;look("2_settings_stick",f);
+        f.set.on[options::SenseLeft]=2;f.set.on[options::SenseRight]=1;at(options::SenseLeft);look("2_settings_sense",f);
+        f.set.on[options::SenseLeft]=0;f.set.on[options::SenseRight]=3;at(options::SenseRight);look("2_settings_sense_low",f);
         at(options::Startup);f.set.on[options::Startup]=0;look("2_settings_startup",f);
         at(options::Head);look("2_settings_head",f);f.set.on[options::Head]=1;look("2_settings_head_hidden",f);
         f=like(ja,pm::Screen::menu,true);

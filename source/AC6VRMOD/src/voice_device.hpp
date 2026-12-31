@@ -48,8 +48,16 @@ public:
     // block or for a free playback buffer. A failed read yields silence.
     bool read(std::span<float> mono);
     bool write(std::span<const float> stereo);
+    // How many blocks of the microphone the last read took: after a stall more than the one it gives.
+    unsigned taken() const noexcept {return blocks;}
+    // All that this PC plays where the voices go, as Windows mixes it: left and right, what has come since the last call. For VoiceClean
+    // alone, which takes it off the microphone: it is kept for a second in memory, never written down and never sent. Only while the
+    // microphone is open. The values that were written; plays(): whether Windows gives it at all.
+    size_t rendered(std::span<float> stereo);
+    bool plays() const noexcept;
 private:
     struct State;
     State* state{};
+    unsigned blocks{};
 };
 }

@@ -59,6 +59,9 @@ PLAY
   which uses one repair kit, and AUTO SCAN, which is lit while it is on. The thumbsticks do the same.
 - ALLY TAG, below LEVER DETACH on the right console, shows your allies' names and AP above their ACs in co-op. It is off
   at first and lit while on. "Ally tag" in VR MENU and in AC6VR.exe is the same setting.
+- DISPLAY / SEE-THROUGH, the round button at the lower left of the centre display, lets the view outside show through
+  behind the readouts of that display. Each push changes it: out is normal, as at first, in is see-through. "Centre
+  display" in VR MENU and in AC6VR.exe is the same setting.
 - LEVER DETACH, on the right console, lets you take the control sticks off their mounts. It is off at first and lit while
   on. "Lever detach" in VR MENU and in AC6VR.exe is the same setting. Press it and grip a control stick: it comes off and
   stays in your hand, also when you open it. Press the key again and bring the stick close to its mount to put it back.
@@ -71,11 +74,17 @@ PLAY
     right B (upper)       quick boost
     left A (lower)        boost on, off              (Quest: X)
     left B (upper)        tap: scan                  (Quest: Y)
-      while you hold it   right thumbstick up: repair kit    down: access    left: level the aim    hold right 3s to recenter
+      while you hold it   right thumbstick up: repair kit    down: access
   Vive has its two menu buttons instead of left B. They do the same as with the control sticks on their mounts.
   Where something is there to be gripped, like PITCH LOCK, GRIP moves that and fires nothing. Nor does it fire while you
   point at a key. On the Index, squeeze quickly; a slow squeeze has to be hard. When a mission asks you
   something, keep the thumbsticks in the middle for half a second, then flick one of them right over to the answer.
+- SENS, the four small levers in front of each control stick, sets how that stick answers. Lift one with the tip of your
+  index finger or thumb: the other three drop, and the lamp behind it is lit. With 1 you tilt the stick a lot to go
+  fast, with 4 a little is enough. The left stick starts at 4, the right one at 3; what you choose is kept. "Left control
+  stick: sensitivity" and "Right control stick: sensitivity" in VR MENU and in AC6VR.exe are the same settings.
+- Your AC stops when you let go of the left stick, or when you keep it near the middle for 0.3 seconds. With a lower
+  SENS that middle is wider.
 - The pause menu in VR: push SYSTEM, the upper right key on the left console. Pulling up the striped ring of the seat
   opens it too.
 - REBOOT, the round button in the stripes on the left console, restarts your AC. The power goes out but for a small light
@@ -90,7 +99,8 @@ PLAY
   It stays as you left it. "Pitch lock" in VR MENU and in AC6VR.exe is the same setting.
 - Right thumbstick to the left: level the aim. The way you face stays as it is. Hold it right for 3 seconds to recenter.
   Your right hand vibrates during the hold. This works in menus, cutscenes and ARM TRACE, even off the levers.
-  Return to centre before another hold. Vive wands have no thumbstick.
+  Return to centre before another hold. Neither works while a control stick is off its mount (LEVER DETACH).
+  Vive wands have no thumbstick.
 - Recenter in VR: F1 on the keyboard. In the cockpit you can also grab the striped lever at the right of the seat, let
   go at once, and look straight ahead.
 - In films and outside a sortie, pressing the right thumbstick is START (two short presses skip a film; in the garage it
@@ -100,6 +110,10 @@ PLAY
 - The mod uses a save of its own (AC60000.ac6vr), not your normal one. It begins as a new one. To go on from your normal
   save, choose "Copy your save" in AC6VR.exe before the first start, or later "More", "The mod's save". The one before is
   kept.
+- Other mods are loaded too, when AC6VR.exe finds one setup of me3 or ModEngine 2, or a folder "mod", in the game's
+  folder. With none or several, press "Choose mods" under "More". The row "Other mods" there says what is used, and
+  turns it off. Some mods will not work, among them ReShade and others that change how the game draws, and those that
+  change the game's program. In co-op, everyone needs the same ones.
 - While you play, the mod changes some of the game's graphics options. They come back when the game ends.
 
 PLAYING ONLINE
@@ -138,7 +152,9 @@ If that does not help, see REPORT A BUG.
 - AC6VR.exe does not open, or "A file of the mod is missing": an antivirus may have quarantined a file.
   Check its list, then open the AC6VR.exe in the game's folder: it puts the file back.
 - "AC6 is not here": AC6VR.exe is in the wrong place. See INSTALL 2 and 3.
-- "Another mod is in the folder": move the file that it names (dxgi.dll, for example) somewhere else.
+- "Another mod is in the folder": move the file that it names (dxgi.dll, for example) somewhere else. If AC6VR.exe says
+  that the two can be used together, turn on "Other mods" instead.
+- The game does not run well with your other mods: turn "Other mods" off under "More" in AC6VR.exe, and try again.
 - "The mod does not support this version of the game": it needs a newer mod. Until then, play with "MOD off".
 - The game's window stays black at the first start, or at the first after an update: the mod is getting ready.
   Wait a minute or two.
@@ -169,8 +185,8 @@ texts. Pictures stay as they are: please check that they show nothing personal.
 
 UPDATE
 "Check for updates" in AC6VR.exe looks for a newer one and downloads it when you say so. In the garage,
-select MOD UPDATE below OPERATION, select Yes to download or No to go back. Once the download is ready, quit the game normally.
-The mod installs the update and restarts the game. To cancel, select MOD UPDATE again. Leave co-op first.
+select MOD UPDATE below OPERATION, select Yes to download or No to go back. Once the download is ready, quit the game
+normally. The mod installs the update and restarts the game. To cancel, select MOD UPDATE again. Leave co-op first.
 To update by hand, close the game, replace the AC6VR.exe in the game's folder with the newer one, and
 open it. Your settings, your saves and what was made from the game stay, and so does AC6VR.mission.txt if you
 changed it. The replaced files of the last three updates are kept in AC6VRMOD\backup.
@@ -248,6 +264,9 @@ AI の学習に使う、のどれもしない事。詳しくは licenses\MODELS.
   AUTO SCAN（自動スキャン。入の間だけ点灯する）がある。スティックでも、同じ事ができる。
 - 右の操作盤の、LEVER DETACH の下の ALLY TAG は、協力プレイで、僚機の名前と AP を機体の上に表示する。初めはオフで、
   オンの間だけ点灯する。「VR MENU」と AC6VR.exe の「僚機の名前」も、同じ設定。
+- 正面モニターの左下の丸いボタン DISPLAY / SEE-THROUGH は、モニターの字の後ろに、外の景色を透かして見せる。押し込む
+  たびに替わり、出ている時が通常（初めはこちら）、押し込まれている時が透過。「VR MENU」と AC6VR.exe の
+  「正面モニターの透過」も、同じ設定。
 - 右の操作盤の LEVER DETACH は、操縦桿を基部から外せるようにする（操縦桿分離モード）。初めはオフで、オンの間だけ
   点灯する。「VR MENU」と AC6VR.exe の「操縦桿分離モード」も、同じ設定。押してから操縦桿を握ると外れ、手を開いても
   手に付いたままになる。戻す時は、もう一度押し、操縦桿を基部へ近づける。外れている間の割り当て：
@@ -259,11 +278,16 @@ AI の学習に使う、のどれもしない事。詳しくは licenses\MODELS.
     右の B（上）　　　クイックブースト
     左の A（下）　　　ブーストの入・切（Quest は X）
     左の B（上）　　　短く押して離す：スキャン（Quest は Y）
-      押している間　　右のスティックが、上：リペアキット　　下：アクセス　　左：照準を水平に戻す　　右に3秒で位置合わせ
+      押している間　　右のスティックが、上：リペアキット　　下：アクセス
   Vive では、左の B の代わりに、左右のメニューボタンを使う。働きは、操縦桿が基部に付いている時と同じ。
   PITCH LOCK など、握って動かす物の所で握った時は、そちらが動き、肩武器は出ない。キーを指差している間も出ない。
   Index では、すばやく握る。ゆっくり握る時は、強く握り込む。ミッション中の
   質問には、スティックを真ん中で 0.5 秒止めてから、どちらかを答えの側へ素早く倒し切る。
+- 操縦桿の手前にある 4 つの小さいレバー SENS で、その操縦桿の感度を選ぶ。人差し指か親指の先で 1 つ上げると、
+  ほかの 3 つは下がり、上げたレバーのランプが点く。1 は大きく倒すと速くなり、4 は少し倒すだけで速くなる。初めは、
+  左が 4、右が 3。選んだ段は次回も使用する。「VR MENU」と AC6VR.exe の「左の操縦桿の感度」「右の操縦桿の感度」も、
+  同じ設定。
+- 左の操縦桿から手を離すか、中央の近くに 0.3 秒置くと、機体が止まる。その範囲は、SENS が低いほど広い。
 - VR のポーズメニュー：左の操作盤の、右上のボタン SYSTEM を押す。座席の縞の輪を上へ引いても開く。
 - 左の操作盤の、縞の中の丸いボタン REBOOT は、機体を再起動する。電源が落ちて頭上の小さい灯りだけになり、起動し直す
   まで操作できない。その間も、ゲームは進む。計器盤のゲージがひとりでに溜まり、IGNITION が点滅したら押す。
@@ -277,7 +301,8 @@ AI の学習に使う、のどれもしない事。詳しくは licenses\MODELS.
   「VR MENU」と AC6VR.exe の「ピッチロック」も、同じ設定。
 - 右のスティックを左へ倒す：照準の上下を水平に戻す。左右の向きは変わらない。右へ3秒間倒すと位置合わせ。
   入力中は右手が振動する。操縦桿を離していても、メニュー、演出、ARM TRACE 中でも使える。
-  もう一度合わせる時は一度中央へ戻す。Vive ワンドには親指スティックがない。
+  もう一度合わせる時は一度中央へ戻す。操縦桿を基部から外している間（LEVER DETACH）は、どちらも働かない。
+  Vive ワンドには親指スティックがない。
 - VR の位置合わせ：キーボードの F1。コクピットでは、座席の右のトラ模様のレバーを短くつかんで離し、正面を
   向いてもよい。
 - ムービーと、出撃していない画面では、右のスティックの押し込みが START（ムービーは短く 2 回でスキップ、
@@ -287,6 +312,10 @@ AI の学習に使う、のどれもしない事。詳しくは licenses\MODELS.
 - セーブは MOD 専用の物（AC60000.ac6vr）を使い、普段の物は使わない。初めは新しいセーブで始まる。
   普段のセーブの続きから始める時は、最初の起動の前に、AC6VR.exe で「今のセーブを写す」を選ぶ。後から写す時は、
   「そのほか」の「MOD 用のセーブ」。前の物は控えに残る。
+- ほかの MOD も一緒に読み込む。AC6VR.exe が、ゲームのフォルダで me3 か ModEngine 2 の設定、または mod フォルダを
+  1 つ見つけた時は、それを使う。見つからない時と、いくつかある時は、「そのほか」の「MOD を選ぶ」で指定する。使う物は
+  「ほかの MOD」の行に出て、オフにもできる。動かない MOD もある（ReShade など描画を変える物、ゲームのプログラムを
+  変える物など）。協力プレイは、全員が同じ MOD にする。
 - 遊ぶ間だけ、ゲームの画質の設定を一部変える。ゲームの終了時に元へ戻す。
 
 オンライン
@@ -321,7 +350,9 @@ PC の中で変わる物
 - AC6VR.exe が開かない、「MOD のファイルが無い」と出る：ウイルス対策ソフトがファイルを隔離した場合がある。隔離の
   一覧を確認し、ゲームのフォルダの AC6VR.exe を開くと、入れ直される。
 - 「ここには AC6 が無い」：AC6VR.exe の置き場所が違う。「入れ方」の 2 と 3 を見る。
-- 「ほかの MOD のファイルがある」：表示されたファイル（dxgi.dll など）を、別の場所へ移す。
+- 「ほかの MOD のファイルがある」：表示されたファイル（dxgi.dll など）を、別の場所へ移す。一緒に使えると出た時は、
+  「ほかの MOD」をオンにしてもよい。
+- ほかの MOD を入れていて、うまく動かない：AC6VR.exe の「そのほか」で「ほかの MOD」をオフにして、もう一度起動する。
 - 「ゲームの今のバージョンに対応していない」：新しい MOD が要る。出るまでは「MOD オフ」で遊ぶ。
 - 最初の起動や、更新の後の起動で、ゲームの窓が黒いまま：MOD が準備をしている。1～2 分待つ。
 - 「HMD が見つからない」「VR のソフト（OpenXR のランタイム）が設定されていない」、HMD に何も映らない：SteamVR を
@@ -350,10 +381,11 @@ PC の中で変わる物
 
 更新
 AC6VR.exe の「更新を確認」で、新しい物を探し、選ぶとダウンロードする。ガレージに新しい版の通知が出たら
-OPERATION の下の MOD UPDATE を選び、「はい」でダウンロードする。「いいえ」で戻る。完了後にゲームを通常終了すると更新して再起動する。
-取り消すにはもう一度 MOD UPDATE を選ぶ。COOP のロビーは先に抜ける。
-手で更新する時は、ゲームを閉じ、ゲームのフォルダの AC6VR.exe を新しい物に置き換えて開く。設定、セーブ、ゲームから取り出した
-データは残る。AC6VR.mission.txt も、変更してあれば残る。替わったファイルは、3 回分まで AC6VRMOD\backup に残す。
+OPERATION の下の MOD UPDATE を選び、「はい」でダウンロードする。「いいえ」で戻る。完了後にゲームを通常終了すると
+更新して再起動する。取り消すにはもう一度 MOD UPDATE を選ぶ。COOP のロビーは先に抜ける。
+手で更新する時は、ゲームを閉じ、ゲームのフォルダの AC6VR.exe を新しい物に置き換えて開く。設定、セーブ、
+ゲームから取り出したデータは残る。AC6VR.mission.txt も、変更してあれば残る。替わったファイルは、3 回分まで
+AC6VRMOD\backup に残す。
 
 外し方
 ゲームを終了し、AC6VR.exe で「MOD オフ」を選んでから、AC6VRMOD フォルダと AC6VR.exe を消す。ゲームから取り出した

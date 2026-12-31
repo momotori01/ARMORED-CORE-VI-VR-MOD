@@ -6,15 +6,17 @@ You can also play in desktop mode without a headset.
 By the way, I put the camera in the cockpit because when you switched to cockpit view in *AC3SL*, you were looking out from inside the core. I love that view.<br>
 This cockpit interior isn’t part of the official canon at all.
 
+> **Some security software has been reported to flag this mod.** We believe it’s a false positive, which is common with game mods. The [source code](source/) is public, so feel free to check it yourself. Only download `AC6VR.exe` from this page.
+
 > **Co-op is still in testing and may have bugs.**
 
 [Download](#download) · [Features](#features) · [Installation](#installation) · [Controls](#controls) · [Requirements](#requirements) · [Source code](source/)
 
 ## Download
 
-**[Download AC6VR.exe · 0.9.09](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/download/AC6VR-0.9.09/AC6VR.exe)** · [Release notes and SHA-256](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/tag/AC6VR-0.9.09)
+**[Download AC6VR.exe · 0.9.10](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/download/AC6VR-0.9.10/AC6VR.exe)** · [Release notes and SHA-256](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD/releases/tag/AC6VR-0.9.10)
 
-**[Browse the 0.9.09 source code](source/)** before running the download. You can inspect the [installer](source/AC6VRMOD/tools/Setup.cs), [launcher](source/AC6VRMOD/tools/Launcher.cs) and [update and bug report code](source/AC6VRMOD/tools/Support.cs), or [check the file’s SHA-256](source/#check-your-download).
+**[Browse the 0.9.10 source code](source/)** before running the download. You can inspect the [installer](source/AC6VRMOD/tools/Setup.cs), [launcher](source/AC6VRMOD/tools/Launcher.cs) and [update and bug report code](source/AC6VRMOD/tools/Support.cs), or [check the file’s SHA-256](source/#check-your-download).
 
 You only need `AC6VR.exe`. Use **Check for updates** in the launcher for future releases.
 
@@ -32,6 +34,7 @@ You only need `AC6VR.exe`. Use **Check for updates** in the launcher for future 
 - **Camera options.** Switch between the cockpit and the original camera. Keep the horizon level with **Pitch Lock**, or let the view tilt with your AC. You can stay in the pilot's seat during supported cutscenes.
 - **Desktop mode.** Pilot your AC from the cockpit on a monitor with a gamepad or keyboard. No headset required.
 - **Optional HD textures.** Generate higher-resolution AC textures from your own game files. The full set needs about 14 GB of free space.
+- **Works alongside other mods.** **Other mods** is on by default under **More** in `AC6VR.exe`. If your mods aren’t picked up, choose your me3 profile, ModEngine 2 settings or a folder of changed files there. Common mods should work, but I can’t promise every mod will. ReShade and other mods that hook into rendering won’t work. In co-op, everyone needs the same mods.
 
 ## Installation
 
@@ -75,6 +78,8 @@ Tilt your wrists to fly. Release a stick to reach for the console. These are the
 
 Press both thumbsticks together for **Core Expansion**. Push the right thumbstick left to level your aim.
 
+**Sensitivity.** Each stick has four switches on its base, marked **SENS 1–4**. Flip one up with your index finger or thumb, and the others drop. **4** needs the least tilt for full input and **1** needs the most. On the right stick, **4** also starts responding about 2° sooner. On the left stick, lower settings also widen the range where your AC stops. Keep the stick in that range for 0.3 seconds to stop.
+
 **Prefer thumbsticks?** Press **LEVER DETACH** on the right console and grip each stick to lift it off its mount. Use the left thumbstick to move and the right to aim. Triggers fire arm weapons and grips fire shoulder weapons. Press **LEVER DETACH** again and bring each stick back to its mount to reattach it.
 
 ### Left console
@@ -114,6 +119,7 @@ Press both thumbsticks together for **Core Expansion**. Push the right thumbstic
 - **Recenter.** Face forward and hold the right thumbstick to the right for **3 seconds**. The controller vibrates during the hold. Let the stick return to center before repeating. You can also press **F1** or briefly grip and release the striped lever beside the seat.
 - **Seat position.** Grip the seat lever and move your hand down to sit higher, or back to sit farther forward. Release it to keep the new position.
 - **Stick spacing.** Push the round-knobbed lever below the center display forward. Grip either stick and move it sideways to adjust its position. Pull the lever back to finish.
+- **See-through display.** Press the **DISPLAY / SEE-THROUGH** button below the center display to see outside through it. Press it again to go back.
 - **Pause.** Pull up the striped ring beside the seat. Pull it again to resume.
 
 ## Requirements

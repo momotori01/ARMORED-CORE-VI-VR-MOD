@@ -3,6 +3,7 @@
 //   to the left the aim goes up or down to the horizon (Level). Left and right of the aim, the flight and the weapons are not touched.
 //   held to the right for three seconds the view goes to its place in the seat, as with F1 and the seat's lever let go at once (ViewBack). That also
 //   with either grip state, in menus and during cutscenes. It never consumes game input.
+// Neither while a stick is on its glove (LEVER DETACH, 233): that thumb flies the AC.
 //
 // The aim is led there by its own angle, 0.09 to 0.16 seconds from wherever it was (Turn, aim_turn.hpp); the stick of the pad stays
 // still for up and down meanwhile. Where the game does not hold that angle as it was read to, the stick does it, as before 42n:
@@ -85,6 +86,8 @@ public:
         fired=true;
         return true;
     }
+    // It is not for the view now: what was held is dropped, and the stick has to come back to the middle first.
+    constexpr void wait() noexcept { timing=false; fired=true; }
     [[nodiscard]] constexpr bool holding() const noexcept { return timing; }
     [[nodiscard]] constexpr uint64_t elapsed(uint64_t now) const noexcept { return timing && now>=began ? now-began : 0; }
 private:

@@ -210,7 +210,7 @@ bool full(){
         h.rest(.5f);
         h.go({},lean(1.05f,a),.2f);
         for(int n=0;n<int(60*hz);++n){h.step();REQUIRE(h.says()>.999f);}
-        h.go({},{},.2f);h.rest(.2f);
+        h.go({},{},.2f);h.rest(side?.2f:.35f);        // the left one goes on for .3 s (leverfeel::Walk::hold)
         REQUIRE(h.says()==0);
     }
     return true;

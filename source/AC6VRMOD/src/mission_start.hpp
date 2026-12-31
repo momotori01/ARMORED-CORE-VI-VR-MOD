@@ -36,7 +36,7 @@ struct Rule {
     Power power;
 };
 // Missions that are under way when they begin: in the air, a fight from the first moment, or an AC that has just come down or
-// slid in by itself. All others start dark. Of the 59 of the story 29 begin running, 30 dark.
+// slid in by itself. All others start dark. Of the 59 of the story 30 begin running, 29 dark.
 // Chapter 1, progress 1: show the startup even after the slide in (7920 and 7970).
 inline constexpr Rule builtIn[] = {
     {3230, 3230, Power::running}, {5040, 5040, Power::running}, {6000, 6000, Power::running},
@@ -50,6 +50,7 @@ inline constexpr Rule builtIn[] = {
     {4030, 4030, Power::running}, {4035, 4035, Power::running}, {4100, 4100, Power::running},
     {5010, 5010, Power::running}, {5020, 5020, Power::running}, {5050, 5050, Power::running},
     {5100, 5100, Power::running}, {5105, 5105, Power::running}, {6010, 6010, Power::running},
+    {7930, 7930, Power::running},   // the player, 2026-12-31: under fire during the start-up
     {7950, 7950, Power::running},
     {7980, 7980, Power::running}, {7990, 7990, Power::running},
     {acTest, acTest, Power::running},   // the player, 2026-12-24: no start-up for every change of a part

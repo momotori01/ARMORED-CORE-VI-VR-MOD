@@ -102,6 +102,11 @@ struct GlovePose {
     std::array<float,4> actuator{};
     std::array<float,2> press{}; // of the two buttons of the stick, 0..1: the thumb is on its way
     float closing=-1;            // the fingers as they were shown last; -1: not yet
+    // A forefinger that lies on its trigger is seen bent by 30 % (BACKLOG 227). Whoever asks where the finger of a hand would end, before the hand has been posed, asks here:
+    // a trigger that is felt has the bent one, any other hand is taken for one that points.
+    static constexpr float resting=.15f+.85f*.30f;
+    static float pointing(const HandInput& h,float index){return h.touch>0?resting:std::min(index,.35f);}
+    bool both{};                 // that finger is bent, and the thumb is no less there than it: both work the cabin. Set by FingerPoint
     float straight{};            // of a hand that has a stick on it: how far the index is off the trigger, for a button (BACKLOG 160)
     CabinSway sway{};            // what of its way since the last picture is the cabin's and not its own (BACKLOG 177). Set by Cockpit::track
     // The fingers of a free hand need a moment to close and to open: the grip of a wand only says open or shut.
@@ -175,7 +180,7 @@ struct GlovePose {
         actuator={0,0,std::clamp(h.trigger,0.f,1.f),0};
     }
     void update(const HandInput& h,const XrPosef& anchor){
-        visible=false;
+        visible=both=false;
         straight=0;
         actuator={};
         if(!h.tracked || !h.oriented || !finite(h.position) || !std::isfinite(h.pressure) ||
@@ -277,6 +282,9 @@ struct Handle {
     bool kept{};           // held while nobody saw the cabin (Levers::keep)
     float swings{};        // of a stick that twists: how far the hand is turned, radians
     leverfeel::Walk walk;  // of the left one
+    leverfeel::Stage stage=leverfeel::stages[0][3];     // how it answers: the pilot's choice (leverfeel::stage). Here the right one as it was before there was any, too
+    leverfeel::Stage acts=stage; // and as it is just now: chosen anew while the hand holds the stick, that goes over in a fifth of a second (ease)
+    float nearer=1;        // so what was 1 of the way with Stage::reach 1 is this much of it now: every angle at which something begins stays where it is
     bool measuredLean{}; // a fresh, tracked orientation, never a held sample
     bool thumb{};          // no hand moves it: its axis is that of a thumbstick, which goes to the game as it is
     Squeeze feel;
@@ -291,6 +299,8 @@ struct Handle {
     // A forearm that rolls to the side nods as well, by a seventh of it and more. So much of the greater way is nothing yet of the lesser one; at
     // 45 degrees between the two all is as it is.
     static constexpr float strays=.25f;
+    // Stage::sooner, of the way that the stick leans with Stage::reach 1: the same part of it whichever way.
+    float sooner() const {return twist?0:acts.sooner/(sideFull-leanRest);}
     static XrVector2f straight(XrVector2f v,bool back=false){       // back: what comes out as `v`
         const float x=std::abs(v.x),y=std::abs(v.y),most=std::max(x,y),least=std::min(x,y);
         if(!(least>0)) return v;
@@ -361,7 +371,7 @@ struct Handle {
             const Vec off=shown?minus(*shown,grip):gap;
             const bool looked=dot(off,off)<dot(gap,gap);        // it is nearer to where the stick is seen
             if(toggle && latched) latched=false;
-            else if((looked?dot(off,off):dot(gap,gap))<.15f*.15f){latched=true;start=p;lies=looked?minus(p,*shown):Vec{};from.reset();relaid=false;walk={};feel.taken();}
+            else if((looked?dot(off,off):dot(gap,gap))<.15f*.15f){latched=true;start=p;lies=looked?minus(p,*shown):Vec{};from.reset();relaid=false;walk={};acts=stage;feel.taken();}
         }
         down=pressed;
         if(!toggle && !down) latched=false;
@@ -381,8 +391,16 @@ struct Handle {
     }
     // Once per picture. The middle is where the hand took hold, for as long as it holds: nothing moves it (BACKLOG 221).
     void ease(float dt,bool walks){
+        // Another stage while the hand leans: neither the view nor the stick in the hand is to go over in one picture.
+        const float left=latched?std::exp(-std::max(0.f,dt)/.06f):0.f,apart=std::max(std::abs(acts.reach-stage.reach),std::abs(acts.round-stage.round));
+        const leverfeel::Stage was=std::exchange(acts,stage);
+        if(left>0 && apart>.005f){
+            acts.reach+=(was.reach-stage.reach)*left;
+            acts.round+=(was.round-stage.round)*left;
+            acts.sooner+=(was.sooner-stage.sooner)*left;
+        }
         if(!latched || early) walk={};
-        else if(walks) walk.step(axis,leans,measuredLean,dt);
+        else if(walks) walk.step(axis,measuredLean,dt,acts,nearer);
     }
     void shift(Vec d){if(latched) start=plus(start,d);}
     // The stick is upright where the hand has it now: what it is mounted on has come to the hand.
@@ -414,15 +432,21 @@ private:
         leans=tilted();
         if(twist){
             swings=turned();
-            const float part=std::min(1.f,std::abs(swings)/twistFull),slack=pushRest+pushMore*part;
-            const float push=std::clamp((std::abs(leans.y)-slack)/(end(leans.y)-slack),0.f,1.f),rest=twistRest+twistMore*push*(1-part);
-            return {std::copysign(std::max(0.f,(part*twistFull-rest)/(twistFull-rest)),swings),std::copysign(push,leans.y)};
+            // Sooner (Stage) is as if the hand had turned and leant that much further. It is less than either rest.
+            const float more=acts.sooner,ahead=more*end(leans.y)/sideFull,swung=std::abs(swings)+more,leant=std::abs(leans.y)+ahead;
+            const float part=std::min(1.f,std::abs(swings)/(twistFull-more)),slack=pushRest+pushMore*part;
+            const float push=std::clamp((leant-slack)/(end(leans.y)-slack),0.f,1.f),rest=twistRest+twistMore*push*(1-part);
+            const float all=twistFull*acts.round+more,round=std::min(1.f,swung/all)*all;
+            nearer=(twistFull-twistRest)/(all-twistRest);
+            return {std::copysign(std::max(0.f,(round-rest)/(all-rest)),swings),
+                    std::copysign(std::clamp((leant-slack)/(end(leans.y)*acts.reach+ahead-slack),0.f,1.f),leans.y)};
         }
         // 0 at the rest, 1 at the end of the way that it leans.
         const float length=std::hypot(leans.x,leans.y);
         if(!(length>leanRest)) return {};
         const XrVector2f n{leans.x/sideFull,leans.y/end(leans.y)};
-        const float way=std::hypot(n.x,n.y),gain=std::min(1.f,(length-leanRest)/(length/way-leanRest))/way;
+        const float way=std::hypot(n.x,n.y),full=length/way,all=full*acts.reach,gain=std::min(1.f,(length-leanRest)/(all-leanRest))/way;
+        nearer=(full-leanRest)/(all-leanRest);
         return straight({n.x*gain,n.y*gain});
     }
     // How far the hand has leaned over since it took hold, radians to the right and ahead. A turn about the upright is no lean.
@@ -482,19 +506,19 @@ struct Levers {
     void early(bool off,bool rests=false,float dt=0){
         for(int i=0;i<2;++i){
             auto& h=side[i];
-            const float within=i?middle:leverfeel::Walk::start;     // the left one says something from there on
+            const float within=(i?middle-h.sooner():h.acts.edge)*h.nearer;     // the left one says something from there on
             if(!h.latched) h.early=h.homes=false;
             else if(off || rests){
                 h.early=true;
                 h.homes=rests || h.homes;
-                if(rests && dt>0 && dt<.2f && std::hypot(h.axis.x,h.axis.y)<.35f) h.settle(1-std::exp(-dt/3));
+                if(rests && dt>0 && dt<.2f && std::hypot(h.axis.x,h.axis.y)<.35f*h.nearer) h.settle(1-std::exp(-dt/3));
                 h.dead=h.axis;
             }
             else if(h.homes){
                 const float way=std::hypot(h.axis.x,h.axis.y);
-                if(way<middle){h.homes=false;h.early=way>=within;h.dead=h.axis;}
+                if(way<middle*h.nearer){h.homes=false;h.early=way>=within;h.dead=h.axis;}
             }
-            else if(h.early && (std::hypot(h.axis.x,h.axis.y)<within || std::hypot(h.axis.x-h.dead.x,h.axis.y-h.dead.y)>=meant)) h.early=false;
+            else if(h.early && (std::hypot(h.axis.x,h.axis.y)<within || std::hypot(h.axis.x-h.dead.x,h.axis.y-h.dead.y)>=meant*h.nearer)) h.early=false;
         }
     }
     // Everything is let go but a stick that was held since before the power came, or while nobody saw the cabin.
@@ -516,7 +540,7 @@ struct Levers {
     // What a stick has to say to the game. Thumbsticks that fly come as they are.
     XrVector2f says(int i) const {
         const auto& h=side[i];
-        return h.early?XrVector2f{}:h.thumb?h.axis:i?leverfeel::says(h.axis,h.twist):h.walk.says(h.axis);
+        return h.early?XrVector2f{}:h.thumb?h.axis:i?leverfeel::says(h.axis,h.twist,leverfeel::now(),h.nearer,h.sooner()):h.walk.says(h.axis,h.acts,h.nearer);
     }
     // The seat moved under a hand that holds a stick. Keep the deflection.
     void shift(Vec d){for(auto& h:side) h.shift(d);}

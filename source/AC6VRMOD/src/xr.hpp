@@ -438,7 +438,7 @@ private:
         if(!submittedHands) return;
         submittedHands->switches=cockpit.ignition.ready();
         // The starter goes by the finger that is seen, as every other switch.
-        for(int i=0;i<2;++i) if(auto& h=submittedHands->hands[i];!h.unseen) h.basis.position=plus(h.basis.position,cockpit.heldOff[i]);
+        cockpit.asSeen(*submittedHands);
     }
     std::optional<RestartHands> restartInput() const {return submittedHands;}
     void clearDamage() noexcept {
@@ -642,15 +642,15 @@ public:
     }
     bool outsideHidden() const {return copiedEyes==1 && !viewmode::desktop() && cockpit.ready() && cockpit.outsideHidden;}
     unsigned traceMask() const {return cockpit.traceSession?cockpit.armPanel.mask():0;}
+    // LEVER DETACH, and a stick is on its glove, in the cabin as it is seen: the right thumbstick to a side neither levels the aim nor brings the view
+    // back, by itself or with a button (BACKLOG 233). Before the flat picture of a film and in the garage it does.
+    bool sticksOff() const {return cockpit.detach.any() && cockpit.ready() && !cockpit.plain && !cockpit.cinema;}
     // A free hand can level the aim to bring the levers back within reach.
     // ARM TRACE, menus and the mission question keep their own thumbstick controls.
     std::optional<aimlevel::Hand> levelHand() const {
         if(cockpit.outOfAction() || cockpit.adjusting() || cockpit.handsRest || traceMask() ||
            gameMenu || cockpit.plain || cockpit.cinema || riding || questionUp || chooser.asking()) return {};
-        if(cockpit.detach.out(1)){            // its thumb flies, or is what it was with the stick on the mount
-            const auto v=buttons[1].stick;
-            return cockpit.detach.flies(1)?aimlevel::Hand{0,0,LeverDetach::way(v,1).y}:aimlevel::Hand{v.x,v.y,0};
-        }
+        if(sticksOff()) return {};
         const auto& lever=cockpit.levers.side[1];
         if(!lever.latched || !rightThumb) return rightThumb;
         // HandGate can mask the stick on re-grip. Use the physical axis for
@@ -745,6 +745,7 @@ public:
         XrPosef pose{};
         XrExtent2Df size{};
         DXGI_FORMAT format{};
+        ID3D12Resource* depth{};    // of the cabin in it, in DEPTH_WRITE; none without a cabin, and where nobody has asked for it (MIRROR)
     };
     std::optional<Shown> shown(const Pair&,int eye) const;
     bool finish(const Pair* completed=nullptr,const ervr::Dx12Frame* menu=nullptr,
@@ -768,6 +769,10 @@ public:
     }
     // A hand has put the lever PITCH LOCK over since the last call: 1 locked, 0 free, -1 nothing.
     int pitchPut(){return cockpit.pitchLever.take();}
+    // The same of DISPLAY below the centre display: 1 see-through, 0 normal, -1 nothing.
+    int glassPut(){return cockpit.displaySwitch.take();}
+    // And one of the levers SENS before the left (0) or the right stick: the stage 0..3, or -1.
+    int sensePut(int side){return cockpit.sense.take(side);}
     // What it did: for three seconds on the centre display.
     void tell(const options::Told& t){if(t) cockpit.optionSay.say(t.code,t.what,t.value,t.count,t.at);}
     bool change(int row,int value); // false: not now, nothing was changed

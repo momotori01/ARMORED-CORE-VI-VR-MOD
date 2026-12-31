@@ -13,7 +13,9 @@
 #include "startup_panel.hpp"
 #include "start_labels.hpp"
 #include "pitch_label.hpp"
+#include "sense_switches.hpp"
 #include "deck_label.hpp"
+#include "display_glass.hpp"
 #include "deck_mesh.hpp"
 #include "lever_lock.hpp"
 #include "panel_reboot.hpp"
@@ -38,8 +40,8 @@ static_assert(Pilot::jointCount==44);
 constexpr UINT suitBytes=((Pilot::jointCount+2)*12+4)*sizeof(float);
 // Cabin state (REBOOT panel, emergency feed, ejection ring, seat, start-up
 // switches) follows the palette in the same constant buffer:
-// cbuffer Suit { jointRows[138]; sleeveRoll; cabin[28]; }.
-constexpr UINT cabinBytes=28*4*sizeof(float);
+// cbuffer Suit { jointRows[138]; sleeveRoll; cabin[29]; }.
+constexpr UINT cabinBytes=29*4*sizeof(float);
 constexpr UINT paletteSize=(suitBytes+cabinBytes+255u)&~255u;
 constexpr UINT thinPalette=3*paletteSize;   // behind the three of the slots three more, for the pass of what is thin (seat_veil.hpp)
 // Emergency copy and REBOOT panel: t5 of the SRVs per slot. t6..t8: the near shade of the cabin (cockpit_near.hpp),
@@ -146,6 +148,8 @@ cbuffer Suit:register(b1){
     // x: 1 while the squad is awaited, and the centre display stays at STANDBY (Cockpit::awaited).
     float4 veil;  // y: depressed rockers. z: free palm arch depth, one byte per hand.
     // [17][18] the ends of the holders of the shoulder weapons in seat space, left and right, radius of their patch, 0 none
+    float4 sense; // the levers SENS before the left and the right stick (SenseSwitches::packed). z and w are free.
+    // sense.z: how much of the outside shows through the centre display; .w: how far its button is in, metres (display_switch.hpp).
 };
 Texture2D paint:register(t0);
 Texture2D light:register(t1);
@@ -413,9 +417,15 @@ Varying vs(float3 p:POSITION,float3 n:NORMAL,float3 st:TEXCOORD0){
         p.yz=deckHinge+bend(p.yz-deckHinge,cabin[16].z);
         n.yz=bend(n.yz,cabin[16].z);
     }
+    if(st.z==90 && p.z<.480) p.z+=sense.w; // the face of the button DISPLAY; its foot stays in its ring
     if(st.z==83){
         p.yz=pitchHinge+bend(p.yz-pitchHinge,cabin[15].x);
         n.yz=bend(n.yz,cabin[15].x);
+    }
+    if(st.z==89){ // the levers SENS before the sticks
+        const float up=1.75*senseUp(p.x,sense.xy);
+        p.yz=senseHinge+bend(p.yz-senseHinge,up);
+        n.yz=bend(n.yz,up);
     }
     // The ribbed wheel of ARM TRACE (trace_dial.hpp): its ribs go by, those at the two ends of what is seen of it stay, so no gap opens there.
     if(st.z==0 && cabin[15].w!=0 && abs(p.x-.41895)<.0082){
@@ -831,7 +841,8 @@ float4 ps(Varying v):SV_Target{
         }
     }
     float3 n=normalize(v.normal);
-    if(v.part==84) v.part=0; // a pedal is out of the opening of the footwell, from here on a panel like any other
+    if(v.part==90) v.part=5; // the head of DISPLAY is one of the plate it stands on
+    if(v.part==84 || v.part==89) v.part=0; // a pedal is out of the opening of the footwell, from here on a panel like any other; so is a lever of SENS
     const float3 real=v.pos+float3(v.slide,0,0); // v.pos is the place in the stock cabin
     deckGone=v.slide;
     float3 eye=normalize(origin.xyz-real);
@@ -1059,6 +1070,35 @@ float4 ps(Varying v):SV_Target{
         PRINT(lamp.y);
         deckLens=lamp.x;
     }
+    // SENS on the plates before the sticks. Where the picture has its four coloured lamps there is the paint from a little further on.
+    float senseLens=0;
+    [branch] if(v.part==0 && v.pos.z>.0645 && v.pos.z<.0950 && abs(abs(v.pos.x)-.374)<.0545 && abs(v.pos.y-.520)<.0002){
+        const float2 mm=float2(v.pos.x-(v.pos.x<0?-.374575:.374575),v.pos.z)*1000;
+        const float aa=max(.05,max(printWide.x,printWide.z));
+        const float4 old=float4(27.6,9.0,-10.4,-27.0)*(v.pos.x<0?-1:1)-mm.x;
+        const float4 r=sqrt(old*old+(mm.y-72)*(mm.y-72));
+        const float gone_=saturate(6-min(min(r.x,r.y),min(r.z,r.w)));
+        const float2 bare=float2(v.uv.x,.7940);
+        const float3 plain_=paint.SampleLevel(surface,bare,FINE(0)).rgb;
+        base=lerp(base,plain_,gone_);
+        emissive*=1-gone_;
+#ifdef SCENE_SURFACE
+        const float3 f=finish.SampleLevel(surface,bare,FINE(0)).rgb;
+        skin.ao=lerp(skin.ao,f.r,gone_);skin.rough=lerp(skin.rough,clamp(f.g,.16,1),gone_);skin.metal=lerp(skin.metal,f.b,gone_);
+        skin.n=normalize(lerp(skin.n,n,gone_));
+        const float3 worn_=wornPaint.SampleLevel(surface,bare,FINE(0)).rgb-plain_;
+        wear=lerp(wear,clamp(lerp(dot(worn_,float3(.2126,.7152,.0722)),worn_,.45),-.22*plain_,.45*plain_+.006),gone_);
+#endif
+        const float3 ink=senseInk(mm,aa);
+        startInk=max(startInk,ink.x);
+        base=lerp(base,float3(.030,.031,.033),ink.y);
+        c=base*tint+float3(.35,.52,.65)*(.08*rim+.11*shine)+1.45*emissive;
+        PRINT(ink.y);
+        senseLens=ink.z;
+    }
+    // DISPLAY / SEE-THROUGH, on the plate below the centre display.
+    [branch] if(v.part==5 && v.pos.x>-.180 && v.pos.x<-.100 && v.pos.z>.4915 && v.pos.z<.4925 && v.pos.y>.4615 && v.pos.y<.4995 && n.z<-.97)
+        startInk=max(startInk,glassInk(v.pos.xy*1000,max(.05,max(printWide.x,printWide.y))));
     if(startInk>0){
         PRINT(startInk);
         base=lerp(base,white,startInk);
@@ -1126,7 +1166,26 @@ float4 ps(Varying v):SV_Target{
             c=allyField(v.uv,plain,c,allyOn(travel.z),forwardAxis.w>.5,handOrigin.w);
         }
         // Either arm: every weapon is held safe (armtrace::WeaponGate).
-        if(traced) c=weaponLock(v.uv,c,allyOn(travel.z)>.5?float3(.0125,.0010,.0008):forwardAxis.w>.5?float3(.123,.003,.001):float3(.006,.105,.034));
+        float keep=1;
+        if(traced) c=weaponLock(v.uv,c,allyOn(travel.z)>.5?float3(.0125,.0010,.0008):forwardAxis.w>.5?float3(.123,.003,.001):float3(.006,.105,.034),sense.z,keep);
+        // SEE-THROUGH: the outside behind the writing. It is there to keep an enemy in sight, so a warning hides no more of it: of its field a thin
+        // colour stays, and more along the edge. The writing, the frame and LOCKED say the rest.
+        [branch] if(sense.z>0){
+            float3 behind=world.Load(int3(v.clip.xy,0)).rgb;
+            if(origin.w<.5) behind=pow(saturate(behind),2.2);
+            const bool low=forwardAxis.w>.5,iff=allyOn(travel.z)>.5,safe=!low && !iff && traced;
+            const float3 ground=iff?float3(.0125,.0010,.0008):low?float3(.123,.003,.001):safe?float3(.006,.105,.034):0,colour=safe?glassGreen:glassRed;
+            float3 on=max(0,c-ground);
+            const float ink=smoothstep(.05,.45,max(max(plain.r,max(plain.g,plain.b)),max(on.r,max(on.g,on.b))));
+            if(low) on*=lerp(1,clamp(1/max(max(on.r,max(on.g,on.b)),.01),1.35,1.7),sense.z);
+            const float2 mm=float2((v.uv.x-.5)*allySheet.x,v.uv.y*allySheet.y);
+            if(low || iff) on=lerp(on,glassLift(on,mm),sense.z);
+            if(iff) keep*=lerp(1,glassWords(mm,false),sense.z);
+            if(low) keep*=lerp(1,glassWords(mm,true),sense.z);
+            const bool warns=low || iff || safe;
+            c=glassDisplay(on+ground*(1-sense.z),ink,behind,warns?lerp(1,colour,GLASS_WARN):float3(.88,1,1.03),warns?colour*GLASS_VEIL:float3(.0022,.0060,.0077),keep,sense.z);
+            if(warns && !iff) c+=glassEdge(mm,colour)*sense.z;      // IFF OVERRIDE has an edge of its own
+        }
     }
     if(v.part>=8 && v.part<=11){
         float3 fabric=v.uv.x<.5?float3(.05613,.06848,.08228):float3(.027,.030,.034);
@@ -1308,7 +1367,7 @@ float4 ps(Varying v):SV_Target{
         skin.metal*=1-printed;skin.rough=lerp(skin.rough,.55,printed);
         if(printed>0) emissive*=1-printed;
         ownLight=saturate(6*max(emissive.r,max(emissive.g,emissive.b)));
-        c=lerp(c,lit(skin,v.pos,n,eye)*max(1,cabin[9].x)+1.45*emissive,saturate(cabin[9].x)*saturate(power.w));
+        c=lerp(c,lit(skin,glassStock(v.pos,v.part),n,eye)*max(1,cabin[9].x)+1.45*emissive,saturate(cabin[9].x)*saturate(power.w));
     }
     else if(cabin[9].x>0 && v.part!=6 && v.part!=40 && forwardAxis.w<.5 && power.z>0){
         // Not started yet, but the monitor shows the outside of a cutscene: its light falls into the dark cabin.
@@ -1317,7 +1376,7 @@ float4 ps(Varying v):SV_Target{
 #endif
         skin.paint=max(skin.paint+wear*(1-printed),0);
         skin.metal*=1-printed;skin.rough=lerp(skin.rough,.55,printed);
-        c+=lit(skin,v.pos,n,eye)*(saturate(cabin[9].x)*power.z*.55);
+        c+=lit(skin,glassStock(v.pos,v.part),n,eye)*(saturate(cabin[9].x)*power.z*.55);
     }
 #endif
     if(v.part>=56 && v.part<64){
@@ -1377,6 +1436,10 @@ float4 ps(Varying v):SV_Target{
     if(muteLens>0) c=lerp(c,cabin[14].x>0?float3(.93,.026,.009)*(.80+.35*saturate(dot(n,eye)))*cabin[14].x:float3(.022,.012,.011)+.10*shine,muteLens);
     if(radioLED>0) c=lerp(c,(handX.w>.5?float3(.045,.92,.13):float3(.93,.026,.009))*lerp(.006,1,lamps.z),radioLED);
     if(deckLens>0) c=lerp(c,cabin[16].w>.5?float3(.022,.45,.064)*(.80+.35*saturate(dot(n,eye)))*lerp(.006,1,lamps.z):float3(.012,.022,.014)+.10*shine,deckLens);
+    if(senseLens>0){
+        const bool here=(v.pos.x<0?sense.x:sense.y)>=0 && senseUp(v.pos.x,sense.xy)>.5;
+        c=lerp(c,here?float3(.022,.45,.064)*(.80+.35*saturate(dot(n,eye)))*lerp(.006,1,lamps.z):float3(.012,.022,.014)*(1+shine),senseLens);
+    }
     if(pitchLens>0) c=lerp(c,cabin[15].y>.5?float3(.022,.45,.064)*(.80+.35*saturate(dot(n,eye)))*lerp(.006,1,lamps.z):float3(.012,.022,.014)+.10*shine,pitchLens);
     if(cabin[7].w>0 && v.part!=6){
         // The flash of a spark (SparkFx::lamp) on the panels around it.
@@ -1495,7 +1558,8 @@ bool Cockpit::shaders(ID3D12Device* d,DXGI_FORMAT format){
     if(shaded) head+="#define CABIN_NEAR 1\n";
     if(lamp) head+="#define NIGHT_LAMP 1\n";
     if(stick.ready()) head+="#define NEW_STICK 1\n"+stick.shader();
-    const std::string source=head+startupPanelShader+purgeLabelShader+allyPanelShader+panelButtonsShader+panelPrintShader+startLabelsShader+pitchLabelShader+deckLabelShader+bootWordsShader+seatLabelShader+scanShader+optionPadShader+deskKeysShader+leverLockShader+armtrace::panelShader+monitorShader+
+    head+="#define DISPLAY_SHORTER "+std::to_string(DisplaySwitch::shorter)+"\n";
+    const std::string source=head+startupPanelShader+purgeLabelShader+allyPanelShader+panelButtonsShader+panelPrintShader+startLabelsShader+pitchLabelShader+deckLabelShader+displayGlassShader+senseShader+bootWordsShader+seatLabelShader+scanShader+optionPadShader+deskKeysShader+leverLockShader+armtrace::panelShader+monitorShader+
                              panelRebootShader+emergencyShader+shader+(shaded?cabinNear.shader():"")+(lit?scenelight::shader:"")+deckSlideShader+(lamp?nightlamp::shader:"")+downCabinShader+(sharp?std::string(cabinSharpShader)+wornPrintShader:std::string())+shaderMain;
     if(FAILED(shadercache::compile(source.data(),source.size(),"cockpit","vs","vs_5_0",0,&vs,&error)) ||
        FAILED(shadercache::compile(source.data(),source.size(),"cockpit","ps","ps_5_0",0,&ps,&error))){
@@ -1575,7 +1639,7 @@ bool Cockpit::fit(unsigned w,unsigned h){
     D3D12_RESOURCE_DESC desc{};
     desc.Dimension=D3D12_RESOURCE_DIMENSION_TEXTURE2D;
     const bool smooth=CabinEdges::wanted() && scenelight::requested();
-    desc.Width=w;desc.Height=h;desc.Format=smooth?DXGI_FORMAT_R32_TYPELESS:DXGI_FORMAT_D32_FLOAT;
+    desc.Width=w;desc.Height=h;desc.Format=smooth || depthForWindow?DXGI_FORMAT_R32_TYPELESS:DXGI_FORMAT_D32_FLOAT;
     desc.DepthOrArraySize=desc.MipLevels=desc.SampleDesc.Count=1;
     desc.Flags=D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
     D3D12_CLEAR_VALUE clear{DXGI_FORMAT_D32_FLOAT};
@@ -1585,7 +1649,17 @@ bool Cockpit::fit(unsigned w,unsigned h){
     D3D12_DEPTH_STENCIL_VIEW_DESC depthView{};
     depthView.Format=DXGI_FORMAT_D32_FLOAT;depthView.ViewDimension=D3D12_DSV_DIMENSION_TEXTURE2D;
     device->CreateDepthStencilView(depth.Get(),&depthView,dsv->GetCPUDescriptorHandleForHeapStart());
-    if(smooth) LOGI("Cabin outlines: %s",edges.open(device,markerFormat,depth.Get())?"softened":"unavailable");
+    depthRight.Reset();
+    depthAt[0]=depthAt[1]=0;
+    if(depthForWindow){
+        if(SUCCEEDED(device->CreateCommittedResource(&local,D3D12_HEAP_FLAG_NONE,&desc,D3D12_RESOURCE_STATE_DEPTH_WRITE,&clear,IID_PPV_ARGS(&depthRight)))){
+            auto at=dsv->GetCPUDescriptorHandleForHeapStart();
+            at.ptr+=device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+            device->CreateDepthStencilView(depthRight.Get(),&depthView,at);
+        }else depthRight.Reset();
+        LOGI("Cabin depth for the window: %s",depthRight?"both eyes":"unavailable");
+    }
+    if(smooth) LOGI("Cabin outlines: %s",edges.open(device,markerFormat,depth.Get(),depthRight.Get())?"softened":"unavailable");
     return true;
 }
 bool Cockpit::open(ID3D12Device* d,unsigned w,unsigned h,DXGI_FORMAT format,const std::wstring& path,
@@ -1625,7 +1699,7 @@ bool Cockpit::open(ID3D12Device* d,unsigned w,unsigned h,DXGI_FORMAT format,cons
     char* dest=nullptr;
     D3D12_RANGE empty{};
     const unsigned stockShell=shellCount;
-    if(!buffer(d,stride*(count+DeckMesh::room+LeverLock::room),vertices.GetAddressOf()) ||
+    if(!buffer(d,stride*(count+DeckMesh::room+LeverLock::room+DisplaySwitch::room),vertices.GetAddressOf()) ||
        FAILED(vertices->Map(0,&empty,reinterpret_cast<void**>(&dest)))) return false;
     {
         // Only in what is drawn: `mesh` goes on as the measure of the stock cabin.
@@ -1640,6 +1714,8 @@ bool Cockpit::open(ID3D12Device* d,unsigned w,unsigned h,DXGI_FORMAT format,cons
         if(switchesMapped) LOGI("The lever of the volume at the left: %s",masterMapped?"ready":"not in this cabin");
         pitchMapped=switchesMapped && PitchLever::map(shown);
         if(switchesMapped) LOGI("PITCH LOCK at the right: %s",pitchMapped?"ready":"not in this cabin");
+        senseMapped=switchesMapped && SenseSwitches::map(shown);
+        if(switchesMapped) LOGI("SENS before the sticks: %s",senseMapped?"ready":"not in this cabin");
         if(switchesMapped) LOGI("Pedals on their rails: %s",SeatMount::mapPedals(shown)?"ready":"not in this cabin");
         if(switchesMapped) StartDeck::move(shown.data(),count);
         // After all that knows a triangle of the cabin by its number, before the old sticks go out of the way.
@@ -1654,6 +1730,12 @@ bool Cockpit::open(ID3D12Device* d,unsigned w,unsigned h,DXGI_FORMAT format,cons
             count+=shellCount-before;
             if(switchesMapped) LOGI("The locks under the sticks: %s",locks?"ready":"not in this cabin");
         }
+        const unsigned withLocks=shellCount;
+        glassMapped=switchesMapped && DisplaySwitch::map(shown,shellCount);
+        count+=shellCount-withLocks;
+        if(switchesMapped) LOGI("DISPLAY below the centre display: %s",glassMapped?"ready":"not in this cabin");
+        displayAt.clear();
+        for(const auto& v:shown) if(v.part==6 && std::ranges::none_of(displayAt,[&](Vec q){const Vec gap=minus(q,v.pos);return dot(gap,gap)<1e-8f;})) displayAt.push_back(v.pos);
         // Last: the two above go by the number of a triangle.
         if(draworder::wanted()) draworder::nearFirst(reinterpret_cast<float*>(shown.data()),shellCount,9,
                                                      [](const float* v){return Vec{v[0],v[1],v[2]};});
@@ -1689,7 +1771,7 @@ bool Cockpit::open(ID3D12Device* d,unsigned w,unsigned h,DXGI_FORMAT format,cons
         }
         LOGI("Cabin pictures: %s",sharp?"4096, sharp":"2048");
     }
-    heap={D3D12_DESCRIPTOR_HEAP_TYPE_DSV,1,D3D12_DESCRIPTOR_HEAP_FLAG_NONE};
+    heap={D3D12_DESCRIPTOR_HEAP_TYPE_DSV,2,D3D12_DESCRIPTOR_HEAP_FLAG_NONE};
     if(FAILED(d->CreateDescriptorHeap(&heap,IID_PPV_ARGS(&dsv)))) return false;
     if(!fit(w,h)) return false;
     shadercache::open(path,d); // before the first shader
@@ -1984,6 +2066,7 @@ void Cockpit::bind(ervr::BlitParams& bp,const Eye& eye,ID3D12Resource* hud,int i
     view[59]=starterLight();
     cabinState[41]=levers.side[1].turn(); // cabin[10].y: the right stick about its column
     cabinState[43]=optionPad.packed(!starting() && alert!=2)+(starting() || alert==2?0.f:(tagLit?float(1<<21):0.f)+(detachLit?float(1<<22):0.f));     // cabin[10].w; `cold` stays set after the power-up
+    for(int i=0;i<2;++i) cabinState[112+i]=sense.packed(i,!starting() && alert!=2);         // `sense`: its lamps go with those of the option pad
     cabinState[51]=cinema?0.f:optionSay.shade();            // cabin[12].w
     cabinState[56]=voice.mute?view[58]:0.f;                 // cabin[14]: with the current of the lamp of COM
     cabinState[59]=master.angle();                          // cabin[14].w
@@ -1993,6 +2076,8 @@ void Cockpit::bind(ervr::BlitParams& bp,const Eye& eye,ID3D12Resource* hud,int i
     cabinState[65]=decks.off[1];
     cabinState[66]=deckLever.angle();
     cabinState[67]=deckLever.lamp();
+    cabinState[114]=!cinema && view[3]>0?glass.amount:0.f;  // sense.zw
+    cabinState[115]=displaySwitch.in();
     cabinState[57]=cinema?0.f:panelButtons.travel[PanelButtons::Mute];
     cabinState[58]=cinema?0.f:panelButtons.packed();
     // How far A and B (X and Y) of the hands that hold a stick are pressed: left travel.xy, right lamps.xy.
@@ -2152,7 +2237,8 @@ bool Cockpit::reserveWorld(){
     }
     return true;
 }
-bool Cockpit::copyWorld(ID3D12GraphicsCommandList* l){
+// `leave`: the part of it that copyGlass() has taken already, and that stays as it is.
+bool Cockpit::copyWorld(ID3D12GraphicsCommandList* l,const D3D12_BOX* leave){
     if(!reserveWorld()) return false;
     // The overlay runs with this eye's image bound as the render target.
     D3D12_RESOURCE_BARRIER b[2]{};
@@ -2163,12 +2249,47 @@ bool Cockpit::copyWorld(ID3D12GraphicsCommandList* l){
         n=2;
     }
     l->ResourceBarrier(n,b);
-    l->CopyResource(worldCopy.Get(),currentWorld);
+    if(!leave) l->CopyResource(worldCopy.Get(),currentWorld);
+    else{
+        const auto s=currentWorld->GetDesc();
+        const UINT wide=UINT(s.Width),high=s.Height;
+        copyPart(l,{0,0,0,wide,leave->top,1});copyPart(l,{0,leave->bottom,0,wide,high,1});
+        copyPart(l,{0,leave->top,0,leave->left,leave->bottom,1});copyPart(l,{leave->right,leave->top,0,wide,leave->bottom,1});
+    }
     std::swap(b[0].Transition.StateBefore,b[0].Transition.StateAfter);
     b[1].Transition={worldCopy.Get(),0,D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE};
     l->ResourceBarrier(2,b);
     worldState=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     return true;
+}
+void Cockpit::copyPart(ID3D12GraphicsCommandList* l,const D3D12_BOX& part){
+    if(part.left>=part.right || part.top>=part.bottom) return;
+    D3D12_TEXTURE_COPY_LOCATION from{},to{};
+    from.pResource=currentWorld;to.pResource=worldCopy.Get();
+    from.Type=to.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    l->CopyTextureRegion(&to,part.left,part.top,0,&from,&part);
+}
+// SEE-THROUGH (display_switch.hpp): what this eye has of the outside where the centre display stands. The display shows it at the same
+// place, so it is as far off as the outside is. Nothing else of the picture is copied.
+std::optional<D3D12_BOX> Cockpit::copyGlass(ID3D12GraphicsCommandList* l){
+    if(!(cabinState[114]>0) || cinema || starting() || damageState()==2 || !reserveWorld()) return {};
+    const auto s=currentWorld->GetDesc();
+    const float lens[4]{view[16],view[17],view[18],view[19]};
+    const auto at=[&](int i){return Vec{view[i],view[i+1],view[i+2]};};
+    const auto p=DisplayGlass::place(displayAt,at(12),at(0),at(4),at(8),lens,long(s.Width),long(s.Height));
+    if(p[0]>=p[2] || p[1]>=p[3]) return {};     // it is not in this picture
+    const D3D12_BOX part{UINT(p[0]),UINT(p[1]),0,UINT(p[2]),UINT(p[3]),1};
+    D3D12_RESOURCE_BARRIER b[2]{};
+    b[0].Transition={currentWorld,0,D3D12_RESOURCE_STATE_RENDER_TARGET,D3D12_RESOURCE_STATE_COPY_SOURCE};
+    UINT n=1;
+    if(worldState!=D3D12_RESOURCE_STATE_COPY_DEST) b[n++].Transition={worldCopy.Get(),0,worldState,D3D12_RESOURCE_STATE_COPY_DEST};
+    l->ResourceBarrier(n,b);
+    copyPart(l,part);
+    std::swap(b[0].Transition.StateBefore,b[0].Transition.StateAfter);
+    b[1].Transition={worldCopy.Get(),0,D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE};
+    l->ResourceBarrier(2,b);
+    worldState=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    return part;
 }
 // A part of the own AC goes or comes (part_fade.hpp). First of all in the picture: markers and the monitor lie over it.
 void Cockpit::fadeParts(ID3D12GraphicsCommandList* l,D3D12_CPU_DESCRIPTOR_HANDLE rtv,int slot){
@@ -2321,6 +2442,9 @@ void Cockpit::draw(ID3D12GraphicsCommandList* l,D3D12_CPU_DESCRIPTOR_HANDLE rtv,
     // it. The cabin pass below rebinds all of its own pipeline and root state.
     if(!cinema && !starting() && damageState()!=2)
         markers.draw(device,l,rtv,slot,markerEye,currentHud);
+    // What SEE-THROUGH shows, in this very picture of this eye: with the marks on the enemies, or they would be lost behind the display. Before the
+    // game's own board (onDisplay): its subtitles and messages would lie across the readouts.
+    const auto shows=copyGlass(l);
     if(onDisplay.call && !cinema && !starting() && damageState()!=2)
         onDisplay.call(onDisplay.context,l,rtv,slot,monitorTurn.earlier?0u:seamStyle&31u);
     framecost::mark(l,framecost::Gpu::markers);
@@ -2330,7 +2454,7 @@ void Cockpit::draw(ID3D12GraphicsCommandList* l,D3D12_CPU_DESCRIPTOR_HANDLE rtv,
     if(!cinema && exposure) reserveWorld();
     const bool down=!cinema && exposure && view[11]>1.5f && boot.wreckReady();
     const bool feed=!cinema && exposure && !starting() && !down &&
-                    cabinState[damageState()==2?4:32]>0 && copyWorld(l);
+                    cabinState[damageState()==2?4:32]>0 && copyWorld(l,shows?&*shows:nullptr);
     // Match a brief loss of the outside picture to a real monitor effect
     // or a failed scene copy, even between two report screenshots.
     if(!markerEye){
@@ -2362,6 +2486,9 @@ void Cockpit::draw(ID3D12GraphicsCommandList* l,D3D12_CPU_DESCRIPTOR_HANDLE rtv,
         return own?own:whole;
     };
     auto ds=dsv->GetCPUDescriptorHandleForHeapStart();
+    auto* const cabinDepth=depthOf(int(markerEye));
+    if(cabinDepth==depthRight.Get() && depthRight) ds.ptr+=device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+    depthAt[markerEye&1]=lastCabin;
     l->ClearDepthStencilView(ds,D3D12_CLEAR_FLAG_DEPTH,1,0,0,nullptr);
     l->OMSetRenderTargets(1,&rtv,FALSE,&ds);
     l->SetPipelineState(cabinPass);
@@ -2386,7 +2513,8 @@ void Cockpit::draw(ID3D12GraphicsCommandList* l,D3D12_CPU_DESCRIPTOR_HANDLE rtv,
     flat.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
     flat.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     flat.Texture2D.MipLevels=1;
-    device->CreateShaderResourceView(feed?worldCopy.Get():nullptr,&flat,sixth);
+    device->CreateShaderResourceView(feed || shows?worldCopy.Get():nullptr,&flat,sixth);
+    if(!shows) cabinState[114]=0;
     auto table=srv->GetGPUDescriptorHandleForHeapStart();
     table.ptr+=slot*tableSize*increment;
     l->SetGraphicsRootDescriptorTable(1,table);
@@ -2485,7 +2613,7 @@ void Cockpit::draw(ID3D12GraphicsCommandList* l,D3D12_CPU_DESCRIPTOR_HANDLE rtv,
                 if(guided) l->SetGraphicsRoot32BitConstants(0,4,own+44-i*4,44-i*4);
             }
         });
-        const auto s=(currentWorld?currentWorld:depth.Get())->GetDesc();
+        const auto s=(currentWorld?currentWorld:cabinDepth)->GetDesc();
         const D3D12_VIEWPORT port{0,0,float(s.Width),float(s.Height),0,1};
         const D3D12_RECT all{0,0,LONG(s.Width),LONG(s.Height)};
         l->RSSetViewports(1,&port);l->RSSetScissorRects(1,&all);
@@ -2609,8 +2737,8 @@ void Cockpit::draw(ID3D12GraphicsCommandList* l,D3D12_CPU_DESCRIPTOR_HANDLE rtv,
     }
     if(edges.ready() && !cinema && eyesAlike && (dark || cabinState[36]>0 && view[51]>0) && view[11]<1.5f && reserveWorld() &&
        (edges.direct(currentWorld,worldCopy.Get(),markerFormat) || copyWorld(l))){
-        if(edges.direct(currentWorld,worldCopy.Get(),markerFormat)) edges.lay(l,slot,rtv,currentWorld,worldCopy.Get(),worldState,markerFormat,depth.Get(),view[15]<.5f);
-        else edges.draw(l,slot,rtv,worldCopy.Get(),markerFormat,depth.Get(),view[15]<.5f);
+        if(edges.direct(currentWorld,worldCopy.Get(),markerFormat)) edges.lay(l,slot,rtv,currentWorld,worldCopy.Get(),worldState,markerFormat,cabinDepth,view[15]<.5f);
+        else edges.draw(l,slot,rtv,worldCopy.Get(),markerFormat,cabinDepth,view[15]<.5f);
         l->OMSetRenderTargets(1,&rtv,FALSE,&ds);
         framecost::mark(l,framecost::Gpu::light);
     }

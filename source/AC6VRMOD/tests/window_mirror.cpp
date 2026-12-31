@@ -84,8 +84,50 @@ static int geometry() {
     CHECK(mirror::fit(1920, 1080, 0).right == 1920 && mirror::fit(1920, 1080, 0).bottom == 1080);
     std::printf("window_mirror: entire optical field, centred without stretching, either eye, six aspects, HUD aligned\n");
     using C = mirror::Choice;
-    CHECK(C::parse(nullptr).eye == 0 && C::parse(L"0").eye == 0 && C::parse(L"1").eye == 1 && C::parse(L"7").eye == 0 && C::parse(L"11").eye == 0);
-    CHECK(C::parse(L"1").shown(0) && !C::parse(L"-").shown(0) && C::parse(L"a").shown(100) && !C::parse(L"a").shown(3100));
+    // Nobody has chosen, or something that does not exist: from between the eyes. Who has chosen an eye keeps it.
+    CHECK(C::parse(nullptr).eye == 2 && C::parse(L"0").eye == 0 && C::parse(L"1").eye == 1 && C::parse(L"2").eye == 2 && C::parse(L"7").eye == 2 && C::parse(L"11").eye == 2);
+    CHECK(C::parse(nullptr).between() && C::parse(L"2").between() && !C::parse(L"0").between() && !C::parse(L"1").between() && !C::parse(L"-").between());
+    CHECK(C::parse(L"1").shown(0) && C::parse(L"2").shown(0) && !C::parse(L"-").shown(0) && C::parse(L"a").shown(100) && !C::parse(L"a").shown(3100));
+    return 0;
+}
+
+// The view from between the eyes: where it stands, how much it sees, and where a point of the cabin is in each eye.
+static int between() {
+    const Rot turned = times(about({0, 1, 0}, .7f), times(about({1, 0, 0}, -.4f), about({0, 0, 1}, .2f)));
+    for (const float cant : {0.f, .0873f, .2f}) for (const float widest : {16.f / 9, 32.f / 9, 1.f}) {
+        const auto p = optics(cant, turned, {3, -1, 2});
+        const auto c = mirror::between(p, widest);
+        const Vec apart = minus(p.eye[1].view.pose.position, p.eye[0].view.pose.position), way = minus(c.view.pose.position, p.eye[0].view.pose.position);
+        CHECK(std::abs(way.x - apart.x / 2) + std::abs(way.y - apart.y / 2) + std::abs(way.z - apart.z / 2) < 1e-5f);
+        const Vec ahead = rotate(inverse(turned), rotate(c.view.pose.orientation, {0, 0, -1}));
+        CHECK(std::abs(ahead.x) < 1e-5f && std::abs(ahead.y) < 1e-5f && ahead.z < -.9999f);
+        CHECK((c.r - c.l) / (c.u - c.d) <= widest + 1e-3f && c.l < -.8f && c.r > .8f && c.u > .8f && c.d < -1.1f);
+        if (!cant && widest > 1.5f) CHECK(std::abs(c.l - p.eye[0].l) < 1e-4f && std::abs(c.r - p.eye[1].r) < 1e-4f && std::abs(c.u - p.eye[1].u) < 1e-4f && std::abs(c.d - p.eye[0].d) < 1e-4f);
+        // All that it shows is in one eye at least, and straight ahead is in both.
+        for (int j = 0; j <= 20; ++j) for (int i = 0; i <= 20; ++i) {
+            bool in[2]{};
+            for (int e = 0; e < 2; ++e) {
+                const auto m = mirror::seenBy(c, p.eye[e]);
+                const float u = i / 20.f, v = j / 20.f, z = m[8] * u + m[9] * v + m[10];
+                const float x = (m[0] * u + m[1] * v + m[2]) / z, y = (m[4] * u + m[5] * v + m[6]) / z;
+                in[e] = z > 0 && x > -1e-3f && x < 1.001f && y > -1e-3f && y < 1.001f;
+            }
+            CHECK(in[0] || in[1]);
+            if (i == 10 && j == 10) CHECK(in[0] && in[1]);
+        }
+        for (int e = 0; e < 2; ++e) for (const Vec at : {Vec{-.2f, -.3f, -.7f}, Vec{.1f, .05f, -.35f}, Vec{.4f, -.4f, -2}}) {
+            const auto& o = p.eye[e];
+            const Vec point = plus(c.view.pose.position, rotate(c.view.pose.orientation, at));
+            const Vec d = rotate(inverse(o.view.pose.orientation), minus(point, o.view.pose.position));
+            const float u = (-at.x / at.z - c.l) / (c.r - c.l), v = (c.u + at.y / at.z) / (c.u - c.d), n = -1 / at.z;
+            const auto m = mirror::seenBy(c, o);
+            const float z = m[8] * u + m[9] * v + m[10] + m[11] * n;
+            CHECK(std::abs(z / n + d.z) < 1e-3f);                       // the distance ahead of that eye, too
+            CHECK(std::abs((m[0] * u + m[1] * v + m[2] + m[3] * n) / z - (-d.x / d.z - o.l) / (o.r - o.l)) < 1e-3f);
+            CHECK(std::abs((m[4] * u + m[5] * v + m[6] + m[7] * n) / z - (o.u + d.y / d.z) / (o.u - o.d)) < 1e-3f);
+        }
+    }
+    std::printf("window_mirror: from between the eyes, as wide as both, never wider than the window\n");
     return 0;
 }
 
@@ -99,7 +141,11 @@ struct Gpu {
     uint64_t n{};
     bool open() {
         ComPtr<ID3D12Debug> debug;
-        if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debug)))) debug->EnableDebugLayer();
+        if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debug)))) {
+            debug->EnableDebugLayer();
+            ComPtr<ID3D12Debug1> deep;                      // the shaders' reads, too: WARP alone lets a bad one pass
+            if (SUCCEEDED(debug.As(&deep))) deep->SetEnableGPUBasedValidation(TRUE);
+        }
         ComPtr<IDXGIFactory4> factory;
         ComPtr<IDXGIAdapter> warp;
         const D3D12_COMMAND_QUEUE_DESC desc{};
@@ -127,6 +173,27 @@ struct Gpu {
         return r;
     }
     static UINT row(UINT w) { return (w * 4 + 255) & ~255u; }
+    // The depth of the cabin, as it is handed over: DEPTH_WRITE.
+    template <class Of>
+    ComPtr<ID3D12Resource> depth(UINT w, UINT h, Of&& of) {
+        ComPtr<ID3D12Resource> r;
+        const D3D12_HEAP_PROPERTIES heap{D3D12_HEAP_TYPE_DEFAULT};
+        const D3D12_RESOURCE_DESC t{D3D12_RESOURCE_DIMENSION_TEXTURE2D, 0, w, h, 1, 1, DXGI_FORMAT_R32_TYPELESS, {1, 0}, D3D12_TEXTURE_LAYOUT_UNKNOWN, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL};
+        D3D12_CLEAR_VALUE clear{DXGI_FORMAT_D32_FLOAT, {}};
+        clear.DepthStencil = {1, 0};
+        if (FAILED(d->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &t, D3D12_RESOURCE_STATE_COPY_DEST, &clear, IID_PPV_ARGS(&r)))) return {};
+        auto up = buffer(uint64_t(row(w)) * h, true);
+        uint8_t* p{};
+        up->Map(0, nullptr, reinterpret_cast<void**>(&p));
+        for (UINT y = 0; y < h; ++y) for (UINT x = 0; x < w; ++x) { const float v = of(x, y); std::memcpy(p + size_t(y) * row(w) + x * 4, &v, 4); }
+        up->Unmap(0, nullptr);
+        D3D12_TEXTURE_COPY_LOCATION to{r.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}}, from{up.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, {}};
+        from.PlacedFootprint.Footprint = {DXGI_FORMAT_R32_TYPELESS, w, h, 1, row(w)};
+        l->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+        change(r.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+        run();
+        return r;
+    }
     // An image whose pixels come from paint(x, y), in the state it is handed over in.
     template <class Paint>
     ComPtr<ID3D12Resource> image(UINT w, UINT h, DXGI_FORMAT format, D3D12_RESOURCE_STATES state, Paint&& paint) {
@@ -182,6 +249,126 @@ struct Gpu {
 };
 static float linear(float c) { return c <= .04045f ? c / 12.92f : std::pow((c + .055f) / 1.055f, 2.4f); }
 static float stored(float c) { return c <= .0031308f ? c * 12.92f : 1.055f * std::pow(c, 1 / 2.4f) - .055f; }
+
+// A made-up cabin of flat pieces before a world far away, as each eye sees it, and the view from between them against the one that an
+// eye there would have. Pieces: across, up and down, metres from the resting head, how far ahead.
+struct Piece { float l, r, d, u, z; };
+static constexpr Piece cabinPieces[]{{-.30f, .30f, -.52f, -.20f, .72f}, {-.36f, -.33f, -.60f, .70f, .85f}, {.33f, .36f, -.60f, .70f, .85f},
+                                     {-.10f, .00f, -.22f, -.10f, .45f}, {.42f, .60f, -.60f, -.25f, .55f}, {-.60f, -.42f, -.60f, -.25f, .55f}};
+struct Look { float r, g, b, z; };       // z: the distance ahead of who looks, 0 far away
+static Look looks(const XrPosef& eye, Vec ray) {
+    const Vec way = rotate(eye.orientation, ray);
+    const float n = std::sqrt(way.x * way.x + way.y * way.y + way.z * way.z);
+    Look o{.5f + .4f * way.x / n, .5f + .4f * way.y / n, .1f, 0};
+    float best = 1e9f;
+    for (const auto& c : cabinPieces) {
+        if (way.z > -1e-4f) continue;
+        const float t = (-c.z - eye.position.z) / way.z, x = eye.position.x + t * way.x, y = eye.position.y + t * way.y;
+        if (t <= 0 || t >= best || x < c.l || x > c.r || y < c.d || y > c.u) continue;
+        best = t;
+        o = {.2f + .6f * (x - c.l) / (c.r - c.l), .2f + .6f * (y - c.d) / (c.u - c.d), .8f, t};      // ray.z is -1
+    }
+    return o;
+}
+// Whether this eye has it in its picture: what the one in the middle sees along `ray` (z -1).
+static bool has(const Eye& e, const XrPosef& middle, Vec ray, const Look& it) {
+    const Vec way = rotate(middle.orientation, ray);
+    const Vec to = rotate(inverse(e.view.pose.orientation), it.z > 0 ? minus(plus(middle.position, scale(way, it.z)), e.view.pose.position) : way);
+    if (to.z > -1e-4f) return false;
+    const float x = to.x / -to.z, y = to.y / -to.z;
+    if (x < e.l || x > e.r || y < e.d || y > e.u) return false;
+    const float z = looks(e.view.pose, {x, y, -1}).z;
+    return it.z > 0 ? std::abs(z + to.z) < .01f : z == 0;
+}
+static uint32_t packed(const Look& c) {
+    const auto k = [](float v) { return uint32_t(std::lround(std::clamp(v, 0.f, 1.f) * 255)); };
+    return k(c.r) | k(c.g) << 8 | k(c.b) << 16 | 255u << 24;
+}
+static int middle() {
+    Gpu gpu;
+    CHECK(gpu.open());
+    const auto srgb = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    const auto target = D3D12_RESOURCE_STATE_RENDER_TARGET, present = D3D12_RESOURCE_STATE_PRESENT;
+    struct { float cant; Vec head; float nod; UINT side[2]; } const cases[]{{0, {}, 0, {700, 700}}, {0, {.05f, -.04f, .06f}, -.25f, {700, 700}}, {.0873f, {}, -.1f, {700, 640}}};
+    for (const auto& c : cases) for (const auto format : {DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R10G10B10A2_UNORM}) {
+        const auto p = optics(c.cant, about({1, 0, 0}, c.nod), c.head);
+        const UINT deepest = std::max(c.side[0], c.side[1]);
+        ComPtr<ID3D12Resource> eye[2], depth[2];
+        for (int i = 0; i < 2; ++i) {
+            const auto& e = p.eye[i];
+            const UINT side = c.side[i];
+            const auto at = [&](UINT x, UINT y) { return looks(e.view.pose, {e.l + (x + .5f) / side * (e.r - e.l), e.u - (y + .5f) / side * (e.u - e.d), -1}); };
+            eye[i] = gpu.image(side, side, DXGI_FORMAT_R8G8B8A8_TYPELESS, target, [&](UINT x, UINT y) { return packed(at(x, y)); });
+            depth[i] = gpu.depth(deepest, deepest, [&](UINT x, UINT y) {
+                const float z = x < side && y < side ? at(x, y).z : 0;
+                return z > 0 ? mirror::kFarFactor * (1 - mirror::kNearPlane / z) : 1.f;
+            });
+            CHECK(eye[i] && depth[i]);
+        }
+        const bool ten = format == DXGI_FORMAT_R10G10B10A2_UNORM;
+        const auto part = [&](uint32_t v, int k) { return ten ? float(v >> (10 * k) & 1023) / 1023 : float(v >> (8 * k) & 255) / 255; };
+        for (const auto [w, h] : {std::array{640u, 360u}, std::array{300u, 420u}}) {
+            const auto centre = mirror::between(p, float(w) / h);
+            const auto box = mirror::fit(LONG(w), LONG(h), mirror::eyeAspect(centre));
+            auto back = gpu.image(w, h, format, present, [](UINT, UINT) { return 0xFFFFFFFFu; });
+            const mirror::Window::Target to{gpu.d.Get(), gpu.q.Get(), back.Get(), format};
+            mirror::Window window;
+            CHECK(window.prepare(to, true) && !window.oneEyeOnly());
+            unsigned wrong[2]{}, cabin = 0, all = 0, none = 0;      // none: neither eye has it
+            for (const bool flat : {true, false}) {
+                mirror::Window::Eyes from{{eye[0].Get(), eye[1].Get()}, {depth[0].Get(), depth[1].Get()}, nullptr, srgb};
+                if (flat) from.depth[0] = from.depth[1] = nullptr;
+                CHECK(window.drawBetween(to, from, p, centre, {}, {}));
+                const auto got = gpu.read(back.Get(), present);
+                cabin = all = none = 0;
+                for (LONG y = 0; y < LONG(h); ++y) for (LONG x = 0; x < LONG(w); ++x) {
+                    const uint32_t v = got[size_t(y) * w + x];
+                    if (x < box.left || x >= box.right || y < box.top || y >= box.bottom) { CHECK(v == (ten ? 0xC0000000u : 0xFF000000u)); continue; }
+                    const auto ray = [&](float dx, float dy) {
+                        const float u = (x - box.left + dx) / (box.right - box.left), t = (y - box.top + dy) / (box.bottom - box.top);
+                        return Vec{centre.l + u * (centre.r - centre.l), centre.u - t * (centre.u - centre.d), -1};
+                    };
+                    const auto seen = [&](float dx, float dy) { return looks(centre.view.pose, ray(dx, dy)); };
+                    const auto want = seen(.5f, .5f);
+                    // Not on an edge: there a pixel is a mixture.
+                    bool edge = false;
+                    for (const float dx : {-1.f, 2.f}) for (const float dy : {-1.f, 2.f}) { const auto n = seen(dx, dy); edge |= std::abs(n.b - want.b) > .1f || std::abs(n.z - want.z) > .05f; }
+                    if (edge) continue;
+                    const bool off = std::abs(part(v, 0) - want.r) > .03f || std::abs(part(v, 1) - want.g) > .03f || std::abs(part(v, 2) - want.b) > .05f;
+                    if (!has(p.eye[0], centre.view.pose, ray(.5f, .5f), want) && !has(p.eye[1], centre.view.pose, ray(.5f, .5f), want)) { ++none; continue; }
+                    ++all;
+                    cabin += want.z > 0;
+                    wrong[!flat] += off;
+                }
+            }
+            std::printf("window_mirror: between the eyes %ux%u, cant %.2f: of %u pixels, %u of the cabin, wrong %u by its depth, %u as if it were far away; neither eye has %u more\n",
+                        w, h, c.cant, all, cabin, wrong[1], wrong[0], none);
+            CHECK(cabin > 5000 && wrong[1] * 50 < cabin && wrong[0] * 2 > cabin && none * 50 < all);   // hardly anything by its depth; without it most of the cabin
+            // The last one again, at once: it is not kept for longer than `hold`, and the reading takes its time.
+            auto next = gpu.image(w, h, format, present, [](UINT, UINT) { return 0u; });
+            CHECK(window.drawBetween(to, {{eye[0].Get(), eye[1].Get()}, {depth[0].Get(), depth[1].Get()}, nullptr, srgb}, p, centre, {}, {}));
+            CHECK(window.again({gpu.d.Get(), gpu.q.Get(), next.Get(), format}));
+            const auto last = gpu.read(back.Get(), present);
+            CHECK(gpu.read(next.Get(), present) == last);
+            // The HUD's panel where it stands for the one who looks from there.
+            auto hud = gpu.image(256, 144, DXGI_FORMAT_R8G8B8A8_TYPELESS, target, [](UINT, UINT) { return 0xFF00FF00u; });
+            CHECK(window.drawBetween(to, {{eye[0].Get(), eye[1].Get()}, {depth[0].Get(), depth[1].Get()}, hud.Get(), srgb}, p, centre, p.panel, {1.2f, .675f}));
+            const auto on = gpu.read(back.Get(), present);
+            const auto g = mirror::panelGrid(centre, p.panel, {1.2f, .675f});
+            unsigned green = 0;
+            for (LONG y = box.top; y < box.bottom; ++y) for (LONG x = box.left; x < box.right; ++x) {
+                const auto n = mirror::through(g, (x - box.left + .5f) / (box.right - box.left), (y - box.top + .5f) / (box.bottom - box.top));
+                const float a = n.x / n.z, b = n.y / n.z;
+                const uint32_t v = on[size_t(y) * w + x];
+                if (n.z > 0 && a > .03f && a < .97f && b > .05f && b < .95f) { ++green; CHECK(part(v, 1) > .99f && part(v, 0) < .01f); }
+                else if (n.z <= 0 || a < -.03f || a > 1.03f || b < -.05f || b > 1.05f) CHECK(v == last[size_t(y) * w + x]);
+            }
+            CHECK(green > 200);
+        }
+    }
+    CHECK(!gpu.errors());
+    return 0;
+}
 
 static int pass() {
     Gpu gpu;
@@ -329,6 +516,8 @@ static int pass() {
 
 int main() {
     if (const int bad = geometry()) return bad;
+    if (const int bad = between()) return bad;
+    if (const int bad = middle()) return bad;
     const auto p = optics(0);
     for (int eye = 0; eye < 2; ++eye) {
         const auto& c = p.eye[eye];

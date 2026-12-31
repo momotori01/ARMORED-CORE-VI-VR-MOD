@@ -8,7 +8,7 @@
 #include <atomic>
 
 namespace ac6::viewchoice {
-enum Which : int { Steady, HeadBob, HideArms, HideLegs, NearArms, PitchLock, BodySize, AllyTag, StickDetach, Count };
+enum Which : int { Steady, HeadBob, HideArms, HideLegs, NearArms, PitchLock, BodySize, AllyTag, StickDetach, SenseLeft, SenseRight, SeeThrough, Count };
 inline constexpr bool kSteadyMade = true;       // bodycam, 76, 143: 0 off, 3 low (at most 30 degrees), 1 medium (20, the first), 2 high (locked). The numbers of before mean what they meant
 inline constexpr bool kHeadBobMade = true;      // bodycam, 77: 0 off, 1 up to 10 cm, 2 up to 20 cm, 3 up to 40 cm (175; first since 2026-12-26, 186)
 inline constexpr bool kHideArmsMade = true;     // corehide, 79: 0 shown, 1 hidden
@@ -22,6 +22,11 @@ inline constexpr bool kPitchLockMade = true;
 inline constexpr bool kAllyTagMade = true;
 // strafe, 160: 0 off (first), 1 the control sticks come off their mounts and go with the gloves (lever_detach.hpp). The key LEVER DETACH on the right panel is this value.
 inline constexpr bool kStickDetachMade = true;
+// stick, 234, 246: how each control stick answers (leverfeel::stages), four stages. The four switches before each stick are these two values (sense_switches.hpp). The numbers of
+// before, when there were three, mean what they meant: 3 is stage 1, 0 stage 2, 1 stage 3, 2 stage 4 (stageOf). The first ones, 4 for the left and 3 for the right, are what the sticks were before.
+inline constexpr bool kSenseMade = true;
+// cabin, 247: 0 the centre display as ever (first), 1 the outside shows through behind its writing. The button DISPLAY below that display is this value (display_switch.hpp).
+inline constexpr bool kSeeThroughMade = true;
 struct One { const char* name; const wchar_t* env; int first, most; };   // name: in AC6VR.cockpit.ini
 [[nodiscard]] consteval std::array<One, Count> all() {
     std::array<One, Count> a{{{nullptr, nullptr, 1, 3}, {nullptr, nullptr, 3, 3}, {nullptr, nullptr, 0, 1}, {nullptr, nullptr, 0, 1}, {nullptr, nullptr, 0, 1}, {nullptr, nullptr, 1, 1}, {nullptr, nullptr, 3, 6}}};
@@ -35,10 +40,17 @@ struct One { const char* name; const wchar_t* env; int first, most; };   // name
     if (kAllyTagMade) a[AllyTag].name = "ALLY_TAG", a[AllyTag].env = L"AC6VR_ALLY_TAG";
     a[StickDetach].most = 1;
     if (kStickDetachMade) a[StickDetach].name = "STICK_DETACH", a[StickDetach].env = L"AC6VR_STICK_DETACH";
+    a[SenseLeft].first = 2, a[SenseRight].first = 1, a[SenseLeft].most = a[SenseRight].most = 3;
+    if (kSenseMade) a[SenseLeft].name = "SENSE_LEFT", a[SenseLeft].env = L"AC6VR_SENSE_LEFT", a[SenseRight].name = "SENSE_RIGHT", a[SenseRight].env = L"AC6VR_SENSE_RIGHT";
+    a[SeeThrough].most = 1;
+    if (kSeeThroughMade) a[SeeThrough].name = "SEE_THROUGH", a[SeeThrough].env = L"AC6VR_SEE_THROUGH";
     if (kBodySizeMade) a[BodySize].name = "BODY_SIZE", a[BodySize].env = L"AC6VR_BODY_SIZE";
     return a;
 }
 inline constexpr std::array<One, Count> kAll = all();
+// Of SenseLeft and SenseRight: the stage 0..3, from the one that answers least, and back.
+[[nodiscard]] constexpr int stageOf(int value) noexcept { return (value + 1) % 4; }
+[[nodiscard]] constexpr int valueOf(int stage) noexcept { return (stage + 3) % 4; }
 [[nodiscard]] constexpr bool made(Which w) noexcept { return kAll[size_t(w)].name != nullptr; }
 // Anything else than one digit that exists is the first value.
 [[nodiscard]] constexpr int parse(Which w, const wchar_t* text, unsigned long size) noexcept {

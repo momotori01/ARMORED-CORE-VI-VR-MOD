@@ -35,15 +35,40 @@ namespace ac6::coopfoes {
 namespace off {
 constexpr uint32_t Chr_LastAttacker = 0x310;                   // FieldInsHandle, all ones = nobody: who has brought it down
 constexpr uint32_t Data_Floor = 0x2C4, Data_FloorPart = 0x2C8, Data_Floors = 0x384;   // int; float of the whole; bits 4 and 8: in force, bit 1: never destroyed
+constexpr uint32_t State_Now = 0x20;                           // bit 1: the motion that it is in keeps it from being destroyed (its mark 96)
+constexpr uint32_t Effects_Kinds = 0x28, Effect_Row = 0x08, Effect_Over = 0x64, Row_Kind = 0x15E;  // which kinds are there, in fifteen groups of 4 bits; its row; does not count; u16
 }
-// The least AP the mission's script lets it have now, as the game's own 0x14082C6A0 finds it. 0: none.
+// Its motion, or an effect of the kind 0x8F, keeps it from being destroyed: the rest of the game's question 0x14082A290, asked
+// before a hit writes AP 0. The boss of model 4250 has such an effect from the start until it has its AP back for the second form, 40 s after
+// AP 1. With AP 0, which only the hits of two pilots together could give it, it would fall in the first one (BACKLOG 231).
+[[nodiscard]] inline bool cannotFall(const mem::Memory& m, uintptr_t chr) noexcept {
+    constexpr uint16_t kind = 0x8F;
+    constexpr uint64_t group = 0xFull << (kind % 15 + 1) * 4;
+    uint64_t behind{}, state{}, kinds{}, at{};
+    uint32_t now{};
+    if (mem::get(m, chr + off::Chr_Behind, behind) && behind && mem::get(m, uintptr_t(behind) + off::Behind_State, state) && state &&
+        mem::get(m, uintptr_t(state) + off::State_Now, now) && now & 2) return true;
+    const auto list = mem::ptr(m, chr + off::Chr_Effects);
+    if (!list || !mem::get(m, list + off::Effects_Kinds, kinds) || !(kinds & group) || !mem::get(m, list + off::Effects_First, at)) return false;
+    for (unsigned n = 0; at && n < 256; ++n) {
+        uint64_t row{};
+        uint32_t over{};
+        uint16_t is{};
+        if (!mem::plausible(at) || !mem::get(m, uintptr_t(at) + off::Effect_Row, row) || !mem::get(m, uintptr_t(at) + off::Effect_Over, over)) return false;
+        // A row is 956 bytes long, so every second one is at no multiple of 8 (this boss's, too): no question for a pointer to an object here.
+        if (!(over & 0x800C0003) && mem::get(m, uintptr_t(row) + off::Row_Kind, is) && is == kind) return true;
+        if (!mem::get(m, uintptr_t(at) + off::Effect_Next, at)) return false;
+    }
+    return false;
+}
+// The least AP the game lets it have now, as its own 0x14082C6A0 finds it. 0: none.
 [[nodiscard]] inline int32_t apFloor(const mem::Memory& m, const Foe& f) noexcept {
     const auto d = data(m, f.chr);
     uint8_t on{};
     int32_t least{};
     float part{};
     if (!d || !mem::get(m, d + off::Data_Floors, on)) return 0;
-    const int32_t alive = on & 1;                              // the script's own, or a boss that waits for the other one
+    const int32_t alive = on & 0x11 || cannotFall(m, f.chr);   // the script's own, or a boss that waits for the other one; or it is itself
     if (on & 8) least = mem::get(m, d + off::Data_FloorPart, part) && part > 0 && part <= 1 ? int32_t(float(f.apMax) * part) : 0;
     else if (!(on & 4) || !mem::get(m, d + off::Data_Floor, least)) least = 0;
     return std::clamp(least, alive, std::max(alive, f.apMax));
@@ -58,6 +83,15 @@ constexpr uint32_t Data_Floor = 0x2C4, Data_FloorPart = 0x2C8, Data_Floors = 0x3
     if (now <= 0) return now;                                  // destroyed since: that stays
     const auto next = int32_t(std::clamp<int64_t>(int64_t(now) + want - f.ap, std::min(now, apFloor(m, f)), std::max(f.apMax, now)));
     return (next > 0 ? mem::put(m, d + off::Data_Ap, next) : bringDown(m, f.chr)) ? std::optional(next) : std::nullopt;
+}
+// The mark "never destroyed" away. With it a hit at AP 0 writes AP 1 (0x14082C6A0), and with AP above 0 the game takes back that it is
+// falling (0x14080F9BE): its AI goes on with the next motion. The Ice Worm's script puts the mark there again as soon as the worm
+// does not lie there any more (event 2811), and its last motion is no lying: who still shot at it stood there with a worm at AP 0
+// for good, while the script waited for the end of that motion (three PCs, 2026-12-31, BACKLOG 231).
+inline void letFall(const mem::Memory& m, uintptr_t chr) noexcept {
+    const auto d = data(m, chr);
+    uint8_t on{};
+    if (d && mem::get(m, d + off::Data_Floors, on) && on & 1) (void)mem::put(m, d + off::Data_Floors, uint8_t(on & ~1));
 }
 // What it has to move is added to where it is by now. `jump`: the ground under it is looked for anew.
 [[nodiscard]] inline bool changePlace(const mem::Memory& m, const Foe& f, const mem::Vec3& by, bool jump) noexcept {
@@ -196,7 +230,9 @@ public:
             }
             auto& s = k->second;
             ++k;
-            if (!foe->active && foe->ap > 0) {
+            const bool ownWay = std::find(kOwnWay.begin(), kOwnWay.end(), foe->kind.model) != kOwnWay.end();
+            if (s.dead && ownWay) letFall(m, foe->chr);        // in every update, and also while it cannot be seen
+            if (!foe->active && foe->ap > 0 && !(s.dead && ownWay)) {
                 ++count.waiting;
                 if (s.out) note(News::What::Gone, s);
                 s.out = s.tells = false;
@@ -206,7 +242,7 @@ public:
             if (s.dead) {
                 if (foe->ap <= kHeld || mendedWhileHeld(m, s, *foe)) {
                     (void)damage.repair(s.key, 0, 0, 0, foe->apMax, now);  // a friend's has repaired itself before it knew: lost, too
-                    if (foe->ap > 0 && now - s.tried >= kAgain) { s.tried = now; (void)changeAp(m, *foe, 0); }
+                    if (foe->ap > 0 && (ownWay || now - s.tried >= kAgain)) { s.tried = now; (void)changeAp(m, *foe, 0); }
                     if (foe->ap <= 0) falls(m, s, *foe, now);
                     continue;
                 }
@@ -267,7 +303,7 @@ public:
                 else if (!at->down) s.up = 0;
                 s.fell = at->down;
             }
-            if (!hostile(foe->team) || std::find(kOwnWay.begin(), kOwnWay.end(), foe->kind.model) != kOwnWay.end()) continue;
+            if (!hostile(foe->team) || ownWay) continue;
             const auto at = origin.map(foe->position);         // as the others hear it, whatever their game counts from
             if (!s.steady.step(at, moving)) continue;
             if (!leader && f.flown && f.flown(foe->chr)) { s.tells = false; continue; }

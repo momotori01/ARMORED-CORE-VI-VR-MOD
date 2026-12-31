@@ -19,8 +19,9 @@ void Log(LogLevel,const char*,...){}
 namespace ac6 {
 class Display {                 // the one friend of Cockpit
 public:
+    static void exposed(Cockpit& c,ID3D12PipelineState* p){c.exposure=p;}
     static void mapped(Cockpit& c){             // as with the cabin and the hands of the MOD
-        c.switchesMapped=c.deskMapped=c.optionsMapped=c.buttonsMapped=c.masterMapped=true;
+        c.switchesMapped=c.deskMapped=c.optionsMapped=c.buttonsMapped=c.masterMapped=c.glassMapped=true;
         c.pitchMapped=c.seatMapped=c.deckMapped=true;
         c.gloveCount=1;
         // Both arms can be driven: ARM TRACE has its switches. (REBOOT needs a device: it is the third of PanelButtons, by the same line as MUTE and SYSTEM.)
@@ -533,6 +534,7 @@ static void buttonWrist(){
     CHECK(shots>=4000 && guided==34);
     CHECK(move<.01f && angle<.001f && jitter<.01f && tipMax<=3.001f);
 }
+#ifndef AC6_FLIGHT_ONLY      // bent_finger.cpp takes the Flight alone
 int main(int argc,char** argv){
     std::vector<Vertex> mesh;
     if(argc>1 && std::strlen(argv[1])>3){
@@ -556,3 +558,4 @@ int main(int argc,char** argv){
     std::printf(failures?"FAILED\n":"PASS a finger works what it goes at by itself, and nothing that sways into it\n");
     return failures!=0;
 }
+#endif

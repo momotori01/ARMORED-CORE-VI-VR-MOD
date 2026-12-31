@@ -44,7 +44,7 @@ struct MasterLever {
             const int side=i%2;
             const auto& g=poses[side];
             auto tip_=Ignition::point(g,side);
-            const bool points=tip_.has_value();
+            const bool points=tip_.has_value() && !g.both;
             if(i>=2){
                 if(points || !g.visible || !g.basis.usable() || g.actuator[3]!=0 || !(g.grip>=0 && g.grip<=1)) tip_.reset();
                 else tip_=minus(AuxSwitches::thumbtip(g,side),held[side]);

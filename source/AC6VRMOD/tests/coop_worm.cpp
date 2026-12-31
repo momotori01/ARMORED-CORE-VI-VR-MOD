@@ -37,7 +37,12 @@ struct Pc {
     bool down = false;                                         // lies on the ground
     bool helped = true;
     // the worm
-    enum class Act { roam, dive, knocked, lying, up, next, last, final, over } act = Act::roam;
+    enum class Act { roam, dive, knocked, lying, up, next, last, final, falls, over } act = Act::roam;
+    // The mission is won with AP 0 at once, or (whole) as in the game: with the end of its last motion, 4200, which begins with AP 0
+    // and the mark, and only while the game does not take it for falling already. With AP above 0 it does so no more (0x14080F8C0).
+    bool whole = false, dying = false;
+    int cuts = 0;                                              // it was taken out of that motion
+    [[nodiscard]] bool marked(uint32_t at, uint8_t bit) const { return g.peek<uint8_t>(worm + at) & bit; }
     double since = 0, until = 0, shot = 0;
     std::map<int, double> states;                              // a state and how long it is there
     std::set<int> sent;                                        // those of this animation that have come
@@ -113,7 +118,9 @@ struct Pc {
     int32_t least() const { const auto d = worm + 0x20000; return g.peek<uint8_t>(d + cf::off::Data_Floors) & 8 ? int32_t(float(kAp) * g.peek<float>(d + cf::off::Data_FloorPart)) : 0; }
     cf::HitWatch watch;                                        // who has done it
     // The game's rule 0x14082C6A0: a hit leaves the floor, and lifts what is below it.
-    void hurt(int32_t v, uint64_t who) { if (invincible || ap() <= 0) return; g.hit(&watch, worm, who, [&] { ap(std::max(ap() - v, least())); }); }
+    void hurt(int32_t v, uint64_t who) {
+        if (whole && ap() <= 0) { g.hit(&watch, worm, who, [&] { if (marked(0x20000 + cf::off::Data_Floors, 1)) ap(1); }); return; }  // the same rule: never destroyed is AP 1
+        if (invincible || ap() <= 0) return; g.hit(&watch, worm, who, [&] { ap(std::max(ap() - v, least())); }); }
     bool is(int state) const { const auto s = states.find(state); return s != states.end() && s->second > t; }
     void put(int state, double seconds) { states[state] = t + seconds; }
     void once(double when, int state, double seconds) { if (t - since >= when && sent.insert(state).second) put(state, seconds); }
@@ -122,6 +129,10 @@ struct Pc {
 
     // The worm's animations in their order. The times are ours, of about that length: the order and the deadlines count.
     void animate() {
+        if (whole) {
+            if (ap() > 0) { dying = false; if (act == Act::falls) { ++cuts; roam(); } }
+            else if (!dying && marked(cf::off::Chr_Falls, 1)) { dying = true; go(Act::falls); }
+        }
         const double x = t - since;
         const auto was = act;
         switch (act) {
@@ -155,6 +166,7 @@ struct Pc {
             once(29.5, 3230080, .2);
             if (x >= 37) roam();
             break;
+        case Act::falls: if (x >= 17.37) { over(2010); act = Act::over; } break;
         case Act::over: break;
         }
         if (act != was) animate();                             // the next one begins in the same update: its states have no gap
@@ -231,7 +243,7 @@ struct Pc {
         }
         if (ap() <= 0) over(2842);
         if (asked(2965, is(3230080), now)) over(2965);
-        if (end == End::open && (done.contains(2842) || done.contains(2965))) { end = done.contains(2842) ? End::won : End::failed; endAt = double(now) / 1000; }
+        if (end == End::open && (done.contains(whole ? 2010 : 2842) || done.contains(2965))) { end = done.contains(whole ? 2010 : 2842) ? End::won : End::failed; endAt = double(now) / 1000; }
         hits = false;
         states_();
     }
@@ -245,6 +257,7 @@ struct Pc {
         if (!down && gun > 0 && !invincible && rng() % 4 == 0) { hurt(int32_t(gun * dt * 4), 0xFFFFFFFF13800000ull); hits = true; }
         else if (allies > 0 && !invincible && rng() % 20 == 0) hurt(int32_t(allies * dt * 20), 0xFFFFFFFF13900000ull);
         else if (!invincible && rng() % 30 == 0) hurt(500, kFriend);   // a friend's AC here
+        if (whole && ap() <= 0 && !down && gun > 0 && rng() % 4 == 0) hurt(500, 0xFFFFFFFF13800000ull);   // who shoots goes on with it
     }
 };
 struct Mail { uint64_t due; int from, to; std::vector<uint8_t> bytes; };
@@ -324,6 +337,26 @@ void ends(Squad& s, const char* what, Pc::End how = Pc::End::won) {
 }
 void arm(Squad& s, float drill, float gun, float allies = 300) { for (auto& p : s.pc) { p->drill = drill; p->gun = gun; p->allies = allies; } }
 }  // namespace
+
+// 231: the pilots go on shooting at a worm that is falling already, on every PC. It falls to the end everywhere, without a friend's word.
+void lastMotion() {
+    for (int n = 2; n <= 4; ++n) {
+        int cuts = 0;
+        double slow = 0;
+        for (unsigned seed = 1; seed <= 12; ++seed) {
+            Squad s(n, .2, 1500 + seed);
+            s.news = false;
+            arm(s, 1800, 3000);
+            for (auto& p : s.pc) p->whole = true;
+            s.run(kLong, {}, [&] { return s.ended(); });
+            for (const auto& p : s.pc) { cuts += p->cuts; if (p->at.contains(2010) && p->at.contains(2842)) slow = std::max(slow, p->at[2010] - p->at[2842]); }
+            if (!s.all(Pc::End::won)) s.tell(("the last motion, seed " + std::to_string(seed)).c_str());
+            CHECK(s.all(Pc::End::won));
+        }
+        std::printf("%d PCs: 12 worms fell to the end on every PC, %.1f s at most, taken out of it %d times\n", n, slow, cuts);
+        CHECK(slow < 19);
+    }
+}
 
 // The own last chance is over, the friend's is not. While the friend can be heard it is waited for, and the pilot is told so;
 // a friend whose line is dead is not.
@@ -488,6 +521,7 @@ void lastMoment() {
     CHECK(late > 8);
 }
 int main() {
+    lastMotion();
     silent();
     gone();
     gettingUp();

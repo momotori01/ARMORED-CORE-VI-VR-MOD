@@ -621,6 +621,90 @@ void riding() {
         REQUIRE(q.sortie == 1 && q.now);
     }
 }
+// Nothing is drawn around the seat: the game's own picture, once and to the end of the stretch (236, the log of 2026-12-31).
+void bare() {
+    constexpr int kBare = int(scene::Stage::kBare);
+    const auto cut = [](int number, bool away = false, unsigned bare = 0) { auto r = cutscene; r.cutscene = number; r.own = true; r.away = away; r.bare = bare; return r; };
+    // `n` pictures without a thing, the first of them the one after `from`
+    const auto empty = [](Play& p, Reading r, int n, unsigned from = 0) { for (int i = 1; i <= n; ++i) { r.bare = from + unsigned(i); p.run(r, 1); } };
+    const auto ride = [](Play& p) { p.c.ride = true; p.run(mission, 10); };
+    {   // Things for 3 s, then none for 20 s, a few again: one change, and no way back in the cuts that follow at once.
+        Play p;
+        ride(p);
+        p.run(cut(30000000), 215);
+        REQUIRE(p.now && p.on == 0 && p.riding == 215);
+        empty(p, cut(30000000), kBare - 1);
+        REQUIRE(p.now && p.on == 0);
+        empty(p, cut(30000000), 1447, kBare - 1);
+        REQUIRE(!p.now && p.on == 1 && p.off == 0 && p.riding == 215 + kBare - 1 && p.d.inCinema());
+        p.run(cut(30000000), 700);
+        REQUIRE(!p.now && p.on == 1 && p.off == 0);
+        p.run(cut(30000000, true), 400);    // without the AC
+        REQUIRE(!p.now && p.on == 1 && p.off == 0);
+        p.run(cut(30000000), 100);          // and with it again: a stretch of its own
+        REQUIRE(p.now && p.on == 1 && p.off == 1);
+        p.run(mission, 30);
+        p.run(cut(30000010), 100);          // the next cutscene begins anew
+        REQUIRE(p.now && p.on == 1 && p.off == 1);
+    }
+    {   // 30000040: the game's picture has been empty for 7 s when a cut with the AC begins, as empty. Not one picture from the seat.
+        // Then a cut without the AC, and one with the hall around the AC: from the seat, all of it.
+        Play p;
+        ride(p);
+        p.run(cut(30000040, true), 2000);
+        empty(p, cut(30000040, true), 658);
+        empty(p, cut(30000040), 550, 658);
+        REQUIRE(p.on == 1 && p.off == 0 && p.riding == 0);
+        empty(p, cut(30000040, true), 200, 1208);
+        p.run(cut(30000040, true), 600);
+        p.run(cut(30000040), 1300);
+        REQUIRE(p.on == 1 && p.off == 1 && p.riding == 1300);
+    }
+    {   // Out of an empty picture into a cut with a stage: from the seat with its first picture.
+        Play p;
+        ride(p);
+        empty(p, cut(41100000, true), 100);
+        empty(p, cut(41100000), 2, 100);
+        REQUIRE(!p.now && p.riding == 0);
+        p.run(cut(41100000), 500);
+        REQUIRE(p.now && p.riding == 500 && p.on == 1 && p.off == 1);
+    }
+    {   // What stretches with a stage had: up to 13 empty pictures, at their beginning and in between.
+        Play p;
+        ride(p);
+        for (int i = 0; i < 20; ++i) {
+            empty(p, cut(30000020), 13);
+            p.run(cut(30000020), 60);
+        }
+        REQUIRE(p.on == 0 && p.riding == 20 * 73);
+    }
+    {   // The count stands still (no picture is drawn twice any more): it says nothing.
+        Play p;
+        ride(p);
+        p.run(cut(30000020, false, 500), 500);
+        REQUIRE(p.on == 0 && p.riding == 500);
+    }
+    {   // The arrival for a sortie is from the seat whatever is around, and without the setting nothing changes.
+        Play p;
+        p.run(mission, 10);
+        empty(p, cut(200010), 400);
+        REQUIRE(p.on == 0 && p.opening == 400);
+        Play off;
+        off.run(mission, 10);
+        empty(off, cut(30000000), 400);
+        off.run(cut(30000000), 100);
+        REQUIRE(off.on == 1 && off.off == 0 && off.riding == 0);
+    }
+    {   // It is told for the log while it holds, and only then.
+        Director d;
+        uint64_t ms = 1000;
+        int told{};
+        for (unsigned i = 0; i < 100; ++i) d.step(cut(30000000, false, i), ms += 11, {.ride = true}), told += d.bare();
+        REQUIRE(told == 100 - kBare);
+        d.step(cut(30000000, true, 100), ms += 11, {.ride = true});
+        REQUIRE(!d.bare());
+    }
+}
 // The seconds before every sortie show the own AC from outside, in both eyes ("before the cockpit I see the whole AC", the headset of
 // 2026-12-24): from the seat, whatever is chosen for the cutscenes of the story.
 void arrival() {
@@ -1259,6 +1343,7 @@ int main() {
         unknown();
         cinema();
         riding();
+        bare();
         arrival();
         sortie();
         recorded();

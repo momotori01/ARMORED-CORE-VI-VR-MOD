@@ -50,6 +50,9 @@ public:
         if(!mic_) std::fill(mono.begin(),mono.end(),0.f);
         return open_ && mic_;
     }
+    unsigned taken() const noexcept {return quiet?1:real.taken();}
+    size_t rendered(std::span<float> stereo){return quiet?0:real.rendered(stereo);}
+    bool plays() const noexcept {return !quiet && real.plays();}
     bool write(std::span<const float> stereo){
         float most=0;
         for(const float v:stereo) most=std::max(most,std::abs(v));

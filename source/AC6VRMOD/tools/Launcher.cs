@@ -16,13 +16,14 @@ using System.Windows.Forms;
 // that a better first value of a later version still counts. The pause menu of the game changes the same file (src/pause_settings.hpp).
 sealed class PlayerSettings
 {
-    public const string BodySize="BODY_SIZE", Body="BODY", HideHead="HIDE_HEAD", Startup="STARTUP", Filter="FILTER", Toggle="TOGGLE", StickPitch="STICK_PITCH", StickTurn="STICK_TURN", AllyTag="ALLY_TAG", StickDetach="STICK_DETACH", Cutscenes="CUTSCENES", Light="LIGHT", View="VIEW", Display="DISPLAY", Mirror="MIRROR",
+    public const string BodySize="BODY_SIZE", Body="BODY", HideHead="HIDE_HEAD", Startup="STARTUP", Filter="FILTER", Toggle="TOGGLE", StickPitch="STICK_PITCH", StickTurn="STICK_TURN", AllyTag="ALLY_TAG", StickDetach="STICK_DETACH", SenseLeft="SENSE_LEFT", SenseRight="SENSE_RIGHT", SeeThrough="SEE_THROUGH", Cutscenes="CUTSCENES", Light="LIGHT", View="VIEW", Display="DISPLAY", Mirror="MIRROR",
         Steady="STEADY", HeadBob="HEAD_BOB", HideArms="HIDE_ARMS", HideLegs="HIDE_LEGS", NearArms="NEAR_ARMS", PitchLock="PITCH_LOCK";        // src/view_choice.hpp
     sealed class Kind { public string Name; public int First, Least, Most=1; public bool Cabin, Told; }        // Told: the game hears of it also where nobody has chosen
     static readonly Kind[] Kinds={
         new Kind{Name=Body,Cabin=true,First=1}, new Kind{Name=Startup,Cabin=true,First=1}, new Kind{Name=Filter,Cabin=true,First=1}, new Kind{Name=Toggle,Cabin=true},
-        new Kind{Name=HideHead}, new Kind{Name=StickPitch}, new Kind{Name=StickTurn}, new Kind{Name=AllyTag}, new Kind{Name=StickDetach},         // 0: as a fighter's, pulled back looks up; tilted to the side turns
-        new Kind{Name=Cutscenes,First=1,Told=true}, new Kind{Name=View}, new Kind{Name=Display}, new Kind{Name=Mirror},
+        new Kind{Name=HideHead}, new Kind{Name=StickPitch}, new Kind{Name=StickTurn}, new Kind{Name=AllyTag}, new Kind{Name=SeeThrough}, new Kind{Name=StickDetach},         // 0: as a fighter's, pulled back looks up; tilted to the side turns
+        new Kind{Name=SenseLeft,First=2,Most=3}, new Kind{Name=SenseRight,First=1,Most=3},         // 3, 0, 1, 2 are the stages 1 to 4: viewchoice::stageOf
+        new Kind{Name=Cutscenes,First=1,Told=true}, new Kind{Name=View}, new Kind{Name=Display}, new Kind{Name=Mirror,First=2,Most=2},
         new Kind{Name=Steady,First=1,Most=3}, new Kind{Name=HeadBob,First=3,Most=3,Told=true}, new Kind{Name=HideArms}, new Kind{Name=HideLegs}, new Kind{Name=NearArms}, new Kind{Name=PitchLock,First=1,Told=true},
         new Kind{Name=BodySize,First=3,Most=6}, new Kind{Name=Light,First=1,Least=1,Most=2}};           // src/light_level.hpp: 1 leaves out what nobody sees, 2 also the edge coarser
     // Always on now, or gone for good. Files of older versions have them.
@@ -112,16 +113,20 @@ sealed class PlayerSettings
         };
         try {
             var o=Read(path);
-            need(o[Body]==1 && o[HideHead]==0 && o[Startup]==1 && o[Filter]==1 && o[Toggle]==0 && o[StickPitch]==0 && o[StickTurn]==0 && o[AllyTag]==0 && o[StickDetach]==0 && o[Cutscenes]==1 && o[Light]==1 && o[View]==0 && o[Display]==0 && o[Steady]==1 && o[HeadBob]==3 && o[HideArms]==0 && o[HideLegs]==0 && o[NearArms]==0 && o[PitchLock]==1,"first values");
+            need(o[Body]==1 && o[HideHead]==0 && o[Startup]==1 && o[Filter]==1 && o[Toggle]==0 && o[StickPitch]==0 && o[StickTurn]==0 && o[AllyTag]==0 && o[SeeThrough]==0 && o[StickDetach]==0 && o[SenseLeft]==2 && o[SenseRight]==1 && o[Cutscenes]==1 && o[Light]==1 && o[View]==0 && o[Display]==0 && o[Steady]==1 && o[HeadBob]==3 && o[HideArms]==0 && o[HideLegs]==0 && o[NearArms]==0 && o[PitchLock]==1 && o[Mirror]==2,"first values");
             need(o[BodySize]==3,"first size of the body");
             var env=given(true).EnvironmentVariables;
             need(env["AC6VR_BODY_SIZE"]==null,"no size chosen");
             need(env["AC6VR_COCKPIT"]=="1" && env["AC6VR_FILTER"]=="1" && env["AC6VR_BODY"]=="1" && env["AC6VR_HITS"]=="1" && env["AC6VR_SHARPEN"]=="1" &&
-                 env["AC6VR_LIGHT"]==null && env["AC6VR_HIDE_HEAD"]==null && env["AC6VR_STICK_PITCH"]==null && env["AC6VR_STICK_TURN"]==null && env["AC6VR_ALLY_TAG"]==null && env["AC6VR_STICK_DETACH"]==null && env["AC6VR_VIEW"]==null && env["AC6VR_DISPLAY"]==null && env["AC6VR_CUTSCENES"]=="1" &&
-                 env["AC6VR_STEADY"]==null && env["AC6VR_HEAD_BOB"]=="3" && env["AC6VR_HIDE_ARMS"]==null && env["AC6VR_PITCH_LOCK"]=="1","nothing chosen");
+                 env["AC6VR_LIGHT"]==null && env["AC6VR_HIDE_HEAD"]==null && env["AC6VR_STICK_PITCH"]==null && env["AC6VR_STICK_TURN"]==null && env["AC6VR_ALLY_TAG"]==null && env["AC6VR_SEE_THROUGH"]==null && env["AC6VR_STICK_DETACH"]==null && env["AC6VR_SENSE_LEFT"]==null && env["AC6VR_SENSE_RIGHT"]==null && env["AC6VR_VIEW"]==null && env["AC6VR_DISPLAY"]==null && env["AC6VR_CUTSCENES"]=="1" &&
+                 env["AC6VR_STEADY"]==null && env["AC6VR_HEAD_BOB"]=="3" && env["AC6VR_HIDE_ARMS"]==null && env["AC6VR_PITCH_LOCK"]=="1" && env["AC6VR_MIRROR"]==null,"nothing chosen");
             File.WriteAllText(path,"BODY=0\r\nCUTSCENES=0\r\nHEAD_BOB=1\r\nPITCH_LOCK=1\r\n");                 // chosen with an earlier version
             env=given(true).EnvironmentVariables;
             need(env["AC6VR_BODY"]=="0" && env["AC6VR_CUTSCENES"]=="0" && env["AC6VR_HEAD_BOB"]=="1" && env["AC6VR_PITCH_LOCK"]=="1","what was chosen before");
+            foreach(string eye in new[]{"0","1"}) {                 // an eye chosen while there were only the two
+                File.WriteAllText(path,"MIRROR="+eye+"\r\n");
+                need(given(true).EnvironmentVariables["AC6VR_MIRROR"]==eye && Read(path)[Mirror]==eye[0]-'0',"the eye as chosen: "+eye);
+            }
             File.WriteAllText(path,"HEAD_BOB=2\r\nPITCH_LOCK=0\r\nSTEADY=0\r\n");                 // the first values of before 42s, but chosen: they stay
             env=given(true).EnvironmentVariables;
             need(env["AC6VR_HEAD_BOB"]=="2" && env["AC6VR_PITCH_LOCK"]=="0" && env["AC6VR_STEADY"]=="0" && File.ReadAllText(path)=="HEAD_BOB=2\r\nPITCH_LOCK=0\r\nSTEADY=0\r\n","chosen like the first values of before");
@@ -272,6 +277,9 @@ sealed class Launcher : Form
     readonly System.Collections.Generic.Dictionary<string,Pick> options = new System.Collections.Generic.Dictionary<string,Pick>();
     readonly Label state, normal, fromSteam, settingHint, news, sizeNote, lastText=new Label(), saveText=new Label(), finerText=new Label(), finerNote=new Label();
     readonly Push launch=new Push(), update=new Push(), report=new Push(), logs=new Push(), reset=new Push(), terms=new Push(), repair=new Push(), guide=new Push(), saveCopy=new Push(), saveBack=new Push(), finerDo=new Push(), finerTop=new Push();
+    readonly Pick others;                // the player's other mods, beside this one (OtherMods.cs)
+    readonly Push othersPick=new Push();
+    readonly Label othersText=new Label();
     readonly Pick saveFirst;             // at the top, only while the MOD has no save: a new one, or a copy of the ordinary one
     readonly string[] cards;  // what stands beside MOD on and MOD off
     readonly string onCard;
@@ -435,7 +443,7 @@ sealed class Launcher : Form
         // What the MOD takes from the player's own game: there already, unless it could not be made or this start has no window.
         GameData.Prepare(Game,Run);
         string config=Config;
-        string session=SessionProfile(HdTextures.Profile(Run));
+        string session=SessionProfile(OtherMods.Profile(Root,Game,HdTextures.Profile(Run)));
         var p = new ProcessStartInfo(Loader, "launch --profile \""+session+"\"");
         p.EnvironmentVariables["AC6VR_FINE_PARTS"]=HdTextures.ActivePack;
         p.WorkingDirectory=Run;
@@ -497,6 +505,7 @@ sealed class Launcher : Form
         bool played=mode.StartsWith("replay",StringComparison.Ordinal) || vrGarage && !testHeadset;
         // The game writes its logs anew. A recording whose zip nobody could make still needs those that are there now.
         if(played) { Support.Pack(Root,Game,config,true);Session.Keep(Root); }
+        OtherMods.Note(Root,Game);
         try {
             // AC6VR_TEST_HMD_PICTURE=1: an AC TEST with the headset's picture (no antialiasing, no motion blur), in the
             // window size its driver expects. Restored after the game like every other session.
@@ -585,12 +594,13 @@ sealed class Launcher : Form
         ShowSwitch();
         ShowFiner(open);
         ShowSave(!still);
+        ShowOthers(open);
         if(!said) state.Text=locked?"":!on?L("Steam から通常の AC6 を起動する。","Starts the game through Steam, without the mod."):
             Headset?L("HMD を接続してから起動する。","Connect your headset before you start."):L("HMD は使用しない。モニターに表示する。","No headset needed: the picture is on your monitor.");
     }
     // On the monitor there are no VR controllers, no edge of the view and no second picture.
-    static readonly string[] HeadsetOnly={PlayerSettings.PitchLock,PlayerSettings.Light,PlayerSettings.Toggle,PlayerSettings.StickPitch,PlayerSettings.StickTurn,PlayerSettings.StickDetach,PlayerSettings.Mirror};
-    static readonly string[] CockpitOnly={PlayerSettings.BodySize,PlayerSettings.HideHead,PlayerSettings.HideArms,PlayerSettings.HideLegs,PlayerSettings.NearArms,PlayerSettings.Steady,PlayerSettings.HeadBob,PlayerSettings.PitchLock,PlayerSettings.AllyTag};
+    static readonly string[] HeadsetOnly={PlayerSettings.PitchLock,PlayerSettings.Light,PlayerSettings.Toggle,PlayerSettings.StickPitch,PlayerSettings.StickTurn,PlayerSettings.SenseLeft,PlayerSettings.SenseRight,PlayerSettings.StickDetach,PlayerSettings.Mirror};
+    static readonly string[] CockpitOnly={PlayerSettings.BodySize,PlayerSettings.HideHead,PlayerSettings.HideArms,PlayerSettings.HideLegs,PlayerSettings.NearArms,PlayerSettings.Steady,PlayerSettings.HeadBob,PlayerSettings.PitchLock,PlayerSettings.AllyTag,PlayerSettings.SeeThrough};
     bool Usable(string name)
     {
         if(!Headset && Array.IndexOf(HeadsetOnly,name)>=0) return false;
@@ -834,6 +844,60 @@ sealed class Launcher : Form
         page.ResumeLayout(true);
         Reach();
     }
+    // ---- the player's other mods (OtherMods.cs)
+    static string othersRoot=Root, othersGame=Game;      // others in the test
+    OtherMods together;                                  // null: off
+    string othersFrom="";                                // what is chosen, also while it is off
+    void LookOthers()
+    {
+        together=OtherMods.Kept(othersRoot,out othersFrom)?OtherMods.Of(othersRoot,othersGame):null;
+    }
+    void ShowOthers(bool open)
+    {
+        bool was=showing, on=together!=null, warn=false;
+        showing=true;
+        others.Checked=on;
+        showing=was;
+        others.Enabled=open;
+        othersPick.Enabled=open && on;
+        string text=on?together.Words(ja,out warn):L("ほかの MOD は読み込まない。","No other mods are loaded.");
+        if(othersText.Text!=text) othersText.Text=text;
+        othersText.ForeColor=warn?Look.Warn:Look.Text;
+        Grow(othersText,Tall(othersText,othersText.Width));
+    }
+    void KeepOthers(bool on,string from)
+    {
+        if(!OtherMods.Keep(othersRoot,on,from)) Tell(L("設定を保存できない。","Could not save."));
+        LookOthers();
+        RefreshOptions();
+    }
+    void ResetOthers() { KeepOthers(true,""); }
+    // Whether the game can be started with the MOD depends on it.
+    void AskAgain()
+    {
+        if(choices.Mod && !locked) Switch(true);
+        ShowNormal();
+    }
+    ContextMenuStrip othersMenu;
+    void PickOthers()
+    {
+        if(othersMenu!=null) othersMenu.Dispose();
+        othersMenu=new ContextMenuStrip{Font=Font};
+        Action<string> take=delegate(string from) { KeepOthers(true,from);AskAgain(); };
+        foreach(var one in OtherMods.Find(othersRoot,othersGame)) {
+            string from=one[0];
+            othersMenu.Items.Add(new ToolStripMenuItem((OtherMods.Short(from)+"  ("+(one[1]=="folder"?L("フォルダ","folder"):one[1])+")").Replace("&","&&"),null,delegate { take(from); }){ToolTipText=from,Checked=together!=null && from==together.From});
+        }
+        if(othersMenu.Items.Count>0) othersMenu.Items.Add(new ToolStripSeparator());
+        othersMenu.Items.Add(L("設定ファイルを選ぶ…","Choose a settings file..."),null,delegate {
+            using(var d=new OpenFileDialog{Title=L("me3 か ModEngine 2 の設定ファイル","Settings of me3 or ModEngine 2"),Filter="me3, ModEngine 2 (*.me3; *.toml)|*.me3;*.toml"}) if(d.ShowDialog(this)==DialogResult.OK) take(d.FileName);
+        });
+        othersMenu.Items.Add(L("フォルダを選ぶ…","Choose a folder..."),null,delegate {
+            using(var d=new FolderBrowserDialog{Description=L("差し替えファイル（regulation.bin、parts など）が入ったフォルダ","The folder with the changed files (regulation.bin, parts and so on)"),ShowNewFolderButton=false}) if(d.ShowDialog(this)==DialogResult.OK) take(d.SelectedPath);
+        });
+        if(othersFrom!="") othersMenu.Items.Add(L("自動に戻す","Back to automatic"),null,delegate { take(""); });
+        othersMenu.Show(othersPick,new Point(0,othersPick.Height));
+    }
     // On a low screen the page is as tall as what is on it.
     void Reach()
     {
@@ -972,6 +1036,8 @@ sealed class Launcher : Form
         ShowSaved();
         KeepChoices();
         if(finer!=null) UseFiner(false);
+        ResetOthers();
+        AskAgain();
         Tell(L("設定を初期値に戻した。","The settings are back to the defaults."));
     }
 
@@ -1029,7 +1095,7 @@ sealed class Launcher : Form
     {
         var values=new int[names.Length];
         int least=key==PlayerSettings.Light?1:0;
-        for(int i=0;i<names.Length;++i) values[i]=key==PlayerSettings.Steady?new[]{0,3,1,2}[i]:i+least;       // kSteadyOrder in src/pause_settings.hpp: 1 and 2 are older than low
+        for(int i=0;i<names.Length;++i) values[i]=key==PlayerSettings.Steady?new[]{0,3,1,2}[i]:key==PlayerSettings.Mirror?new[]{0,2,1}[i]:key==PlayerSettings.SenseLeft || key==PlayerSettings.SenseRight?new[]{3,0,1,2}[i]:i+least;       // kSteadyOrder in src/pause_settings.hpp: 1 and 2 are older than low
         // Side by side, or one above the other when a name needs the whole width.
         bool wide=Array.Exists(names,n=>TextRenderer.MeasureText(n,bold,Size.Empty,TextFormatFlags.NoPrefix).Width>(Span-4*(names.Length-1))/names.Length);
         var pick=new Pick(names,values,wide?1:0);
@@ -1183,6 +1249,10 @@ sealed class Launcher : Form
             Option(PlayerSettings.AllyTag,L("僚機の名前","Ally tag"),
                 L("オン：僚機の名前と AP を機体の上に表示。\n右の操作盤の ALLY TAG と同じ設定。",
                   "On: your allies' names and AP above their ACs. The same as the key ALLY TAG on the right console."),L("オフ","Off"),L("オン","On"));
+        if(Knows("AC6VR_SEE_THROUGH"))
+            Option(PlayerSettings.SeeThrough,L("正面モニターの透過","Centre display"),
+                L("透過：正面モニターの字の後ろに、外の景色が透けて見える。\nモニターの下のボタン DISPLAY と同じ設定。",
+                  "See-through: the view outside shows through behind its readouts. The same as the button DISPLAY below it."),L("通常","Normal"),L("透過","See-through"));
         Option(PlayerSettings.Light,L("視野の端を粗く描く","Coarser edges of the view"),
             L("視野の端だけを粗く描画し、負荷を下げる。\n目だけを動かして端を見ると、粗さが見える場合がある。",
               "Draws the edge of your view more coarsely to reduce the load. You may notice it if you look there without turning your head."),L("切","Off"),L("入","On"));
@@ -1239,6 +1309,14 @@ sealed class Launcher : Form
             Option(PlayerSettings.StickTurn,L("旋回の操作","Turn input"),
                 L("右の操縦桿で旋回する方法。\n操縦桿を倒す：左右に倒した側へ旋回する。\n操縦桿をひねる：ひねった側へ旋回する。左右には倒れない。",
                   "How the right control stick turns the AC. Tilt: lean it to the side. Twist: turn it around its own axis. It no longer leans to the side then."),L("操縦桿を倒す","Tilt stick"),L("操縦桿をひねる","Twist stick"));
+        foreach(string side in new[]{PlayerSettings.SenseLeft,PlayerSettings.SenseRight}) if(Knows("AC6VR_"+side))
+            Option(side,side==PlayerSettings.SenseLeft?L("左の操縦桿の感度","Left control stick: sensitivity"):L("右の操縦桿の感度","Right control stick: sensitivity"),
+                side==PlayerSettings.SenseLeft?
+                    L("高いほど、少し倒すだけで速く動く。\n低いほど、止まる範囲が広い。\n左の操縦桿の手前の SENS と同じ設定。",
+                      "High: a small tilt is fast. Low: you tilt more, and the middle where your AC stops is wider. Same as SENS before the stick."):
+                    L("高いほど、少し倒すだけで速く向く。\n4 は、動き始めも早い。\n右の操縦桿の手前の SENS と同じ設定。",
+                      "High: a small tilt turns fast. At 4 the view also starts to turn sooner. Same as SENS before the stick."),
+                L("1（低）","1 (low)"),"2","3",L("4（高）","4 (high)"));
         if(Knows("AC6VR_STICK_DETACH"))
             Option(PlayerSettings.StickDetach,L("操縦桿分離モード","Lever detach"),
                 L("オン：握った操縦桿が基部から外れ、手に付いたままになる。\n移動と照準はスティック、GRIP で肩武器、\n右の A でジャンプ、B でクイックブースト。\n右の操作盤の LEVER DETACH と同じ設定。",
@@ -1252,11 +1330,15 @@ sealed class Launcher : Form
                 L("自機が映る場面を操縦席から見ます。\n自機が映らない場面や格納庫からの出撃は、\nゲーム本来のカメラで表示します。",
                   "Use the cockpit when your AC appears.\nShots without your AC and the garage launch\nkeep the original camera."),L("通常の視点","Original camera"),L("コクピット","Cockpit"));
         if(Knows("AC6VR_MIRROR"))
-            Option(PlayerSettings.Mirror,L("デスクトップに映す目","Eye shown on the desktop"),
-                L("VR の間、モニターのゲーム画面に映す側。\n配信や録画に使用する。","Which eye's picture the game's window on the monitor shows during VR, for streaming or recording."),L("左目","Left"),L("右目","Right"));
+            Option(PlayerSettings.Mirror,L("デスクトップに映す視点","View shown on the desktop"),
+                L("VR の間、モニターのゲーム画面に映す視点。\n中心：左右の目の間から見た画面。両目の絵から作る。\n配信や録画に使用する。","What the game's window on the monitor shows during VR, for streaming or recording.\nCentre: seen from between the eyes, made from the pictures of both."),L("左目","Left eye"),L("中心","Centre"),L("右目","Right eye"));
         into=Group.More;
+        others=Row(L("ほかの MOD","Other mods"),
+            L("オン：ほかの MOD も一緒に読み込む。見つからない時と、\nいくつかある時は、「MOD を選ぶ」で指定する。\n動かない MOD もある。協力プレイは、全員が同じ MOD にする。",
+              "On: your other mods are loaded too. If none or several are found, press \"Choose mods\". Some mods will not work. In co-op, everyone needs the same ones."),
+            new Pick(new[]{L("オフ","Off"),L("オン","On")},new[]{0,1}),34,othersText,othersPick,0);
         Row(L("設定を初期化","Reset settings"),
-            L("ほかの 3 つのタブの設定と、上の表示先・画面・解像度を\n初期値に戻す。","Sets the other three tabs back to the defaults, and the display, the view and the resolution at the top."),reset);
+            L("ほかの 3 つのタブの設定、上の表示先・画面・解像度、\n「ほかの MOD」を初期値に戻す。","Sets the other three tabs, the display, the view and the resolution at the top, and \"Other mods\" back to the defaults."),reset);
         Row(L("MOD 用のセーブ","The mod's save"),
             L("MOD は専用のセーブを使う。初めは新しいセーブで始まる。\n普段のセーブは変更しない。",
               "The mod has a save of its own, which begins as a new one. The normal one is never changed."),saveCopy,34,saveText,saveBack,0);
@@ -1281,6 +1363,9 @@ sealed class Launcher : Form
         reset.Text=L("初期化","Reset to defaults");
         saveCopy.Text=L("普段のセーブを写す","Copy the normal save");
         saveBack.Text=L("前のセーブに戻す","Back to the one before");
+        othersPick.Text=L("MOD を選ぶ","Choose mods");
+        othersPick.Click+=delegate { PickOthers(); };
+        LookOthers();
         saveCopy.Click+=delegate { CopySave(); };
         saveBack.Click+=delegate { UndoSave(); };
         terms.Text=L("LICENSE を開く","Open LICENSE");
@@ -1318,6 +1403,7 @@ sealed class Launcher : Form
             size.CheckedChanged+=delegate { KeepChoices(); };
             if(saveFirst!=null) saveFirst.CheckedChanged+=delegate { if(showing) return;choices.CopySave=saveFirst.Value==1;choices.Save();RefreshOptions(); };
             if(finer!=null) finer.CheckedChanged+=delegate { if(!showing) UseFiner(finer.Checked); };
+            others.CheckedChanged+=delegate { if(showing) return;KeepOthers(others.Checked,othersFrom);AskAgain(); };
             mode.CheckedChanged+=delegate { if(showing) return;said=false;KeepChoices();Switch(true);if(mode.Checked && fault==Fault.Place) { mode.Checked=false;return; }ShowNormal();if(choices.Mod && fault==Fault.None) FromGame(false); };
             // The game's pause menu may have changed the file in the meantime.
             Activated+=delegate {
@@ -1325,6 +1411,7 @@ sealed class Launcher : Form
                 if(!saved && !unread) return;
                 try { ShowSaved();if(unread) { unread=false;saved=true; } } catch(IOException) {} catch(UnauthorizedAccessException) {}
                 Mended();
+                LookOthers();
                 RefreshOptions();
             };
             last=LastStart.Load(LastPath);
@@ -1478,6 +1565,7 @@ sealed class Launcher : Form
     {
         var left=Support.Leftovers(game,config);
         if(choices.Mod) left.RemoveAll(n=>n.StartsWith("Game\\"+SteamSwitch.Name,StringComparison.Ordinal));   // as it should be
+        if(choices.Mod && OtherMods.On(othersRoot)) left.RemoveAll(n=>n.StartsWith("Game\\",StringComparison.Ordinal) && OtherMods.Loader(game,n.Substring(5)));      // the player's own, and used
         return left;
     }
     // What of the MOD is in the way of normal play, after putting back what an interrupted session left. Never during play.
@@ -1835,6 +1923,7 @@ sealed class Launcher : Form
                 w.settings[PlayerSettings.Display]=way&1;w.settings[PlayerSettings.View]=way>>1;
                 w.RefreshOptions();
                 if(w.options[PlayerSettings.StickDetach].Enabled!=((way&1)==0)) throw new Exception("The levers off their mounts: when it can be chosen");
+                if(w.options[PlayerSettings.SenseLeft].Enabled!=((way&1)==0) || w.options[PlayerSettings.SenseRight].Enabled!=((way&1)==0)) throw new Exception("How far a stick leans: when it can be chosen");
                 if(w.options[PlayerSettings.PitchLock].Enabled!=(way==0)) throw new Exception("The pitch lock: when it can be chosen");      // nothing is locked on the monitor
                 foreach(string name in CockpitOnly) if(name!=PlayerSettings.PitchLock && w.options[name].Enabled!=(way<2)) throw new Exception("For the cockpit: when it can be chosen: "+name);
             }
@@ -1845,7 +1934,7 @@ sealed class Launcher : Form
                     if(shown!=g || w.pages[(int)g].Controls.Count<4) throw new Exception("Page of settings: "+g);
                 }
                 foreach(var pair in w.options) if(pair.Value.Parent!=w.top && Array.IndexOf(w.pages,pair.Value.Parent)<0) throw new Exception("On no page: "+pair.Key);
-                if(w.options[PlayerSettings.Steady].Parent!=w.pages[0] || w.options[PlayerSettings.NearArms].Parent!=w.pages[0] || w.options[PlayerSettings.AllyTag].Parent!=w.pages[2] || w.options[PlayerSettings.StickDetach].Parent!=w.pages[0] || w.options[PlayerSettings.PitchLock].Parent!=w.pages[0] || w.options[PlayerSettings.HideArms].Parent!=w.pages[1] || w.options[PlayerSettings.Light].Parent!=w.pages[2] || w.size.Parent!=w.top || w.reset.Parent!=w.pages[3])
+                if(w.options[PlayerSettings.Steady].Parent!=w.pages[0] || w.options[PlayerSettings.NearArms].Parent!=w.pages[0] || w.options[PlayerSettings.AllyTag].Parent!=w.pages[2] || w.options[PlayerSettings.SeeThrough].Parent!=w.pages[2] || w.options[PlayerSettings.StickDetach].Parent!=w.pages[0] || w.options[PlayerSettings.SenseLeft].Parent!=w.pages[0] || w.options[PlayerSettings.SenseRight].Parent!=w.pages[0] || w.options[PlayerSettings.PitchLock].Parent!=w.pages[0] || w.options[PlayerSettings.HideArms].Parent!=w.pages[1] || w.options[PlayerSettings.Light].Parent!=w.pages[2] || w.size.Parent!=w.top || w.reset.Parent!=w.pages[3])
                     throw new Exception("On another page");
                 foreach(var page in w.pages) foreach(Control c in page.Controls) if(c.Text==w.L("解像度","Resolution")) throw new Exception("The resolution stands in two places");
                 w.tabs.Value=0;
@@ -1858,6 +1947,7 @@ sealed class Launcher : Form
             TestTabs();
             TestFiner();
             TestSave();
+            TestOthers();
             // The two heights: a usual screen, and FHD at 150 % (640 lines are left). Then everything between the head and the start scrolls as one.
             foreach(int lines in new[]{990,640}) foreach(bool models in new[]{false,true}) foreach(string l in new[]{"ja","en"}){
                 choices.Language=l;
@@ -1900,6 +1990,72 @@ sealed class Launcher : Form
                 }
             }
         } finally { everyRow=false;everyMesh=null;choices.Language=kept;room=usual; }
+    }
+    // The row of the other mods: what it says in every state, that it has room, and what the choice keeps.
+    static void TestOthers()
+    {
+        bool modded=choices.Mod;
+        string shared=OtherMods.Profiles, language=choices.Language, root=othersRoot, game=othersGame, dir=Path.Combine(Path.GetTempPath(),"ac6vr-row-"+Guid.NewGuid().ToString("N")), copy=Environment.GetEnvironmentVariable("AC6VR_TEST_SAVE");
+        Action<bool,string> need=delegate(bool ok,string what) { if(!ok) throw new Exception("The row of the other mods: "+what); };
+        try {
+            Environment.SetEnvironmentVariable("AC6VR_TEST_SAVE",null);
+            OtherMods.Profiles=Path.Combine(dir,"none");
+            othersRoot=Path.Combine(dir,"AC6VRMOD");othersGame=Path.Combine(dir,"Game");
+            foreach(string l in new[]{"ja","en"}) {
+                choices.Language=l;
+                if(Directory.Exists(dir)) Directory.Delete(dir,true);
+                Directory.CreateDirectory(othersRoot);Directory.CreateDirectory(othersGame);
+                using(var w=new Launcher(true)) {
+                    Label below=null;
+                    foreach(Control c in w.othersText.Parent.Controls) if(c.Text==w.L("設定を初期化","Reset settings")) below=(Label)c;
+                    int apart=below.Top-w.othersText.Bottom;
+                    Action<bool,bool,string> see=delegate(bool on,bool warn,string part) {
+                        w.locked=false;w.mode.Checked=true;w.LookOthers();w.RefreshOptions();
+                        string text=w.othersText.Text;
+                        need(w.others.Enabled && w.others.Checked==on && w.othersPick.Enabled==on && (w.othersText.ForeColor==Look.Warn)==warn && text.Contains(part),l+", "+part+": "+text);
+                        need(Tall(w.othersText,w.othersText.Width)<=w.othersText.Height && below.Top-w.othersText.Bottom==apart && w.othersText.Top>=w.othersPick.Bottom,"no room: "+text);
+                        foreach(char k in l=="en"?text:"") need(k<0x3000 || k>0x9FFF,"not in English: "+text);
+                    };
+                    // On at first, with nothing kept. Off is kept.
+                    string ini=Path.Combine(othersRoot,"AC6VR.mods.ini");
+                    see(true,false,l=="ja"?"見つからない":"No other mods were found");need(!File.Exists(ini),"looking writes nothing");
+                    w.KeepOthers(false,w.othersFrom);see(false,false,l=="ja"?"読み込まない":"are loaded");
+                    // One thing that is there is used, and that is not a choice: it can go again.
+                    string one=Path.Combine(dir,"one.me3"), missing=System.Linq.Enumerable.Aggregate(new[]{1,2,3,4,5},"",(s,n)=>s+"[[natives]]\npath = 'a DLL with quite a long name "+n+".dll'\n");
+                    Directory.CreateDirectory(Path.Combine(dir,"files","parts"));
+                    File.WriteAllText(one,"profileVersion = \"v1\"\n[[packages]]\npath = 'files'\n");
+                    see(false,false,l=="ja"?"読み込まない":"are loaded");
+                    File.Delete(ini);see(true,false,"one.me3");need(w.othersFrom=="","the only one there is, chosen by nobody: "+w.othersFrom);
+                    w.KeepOthers(true,w.othersFrom);see(true,false,"one.me3");need(w.othersFrom=="","switched on, chosen by nobody");
+                    // A choice stays while it is off.
+                    w.KeepOthers(true,one);w.KeepOthers(false,w.othersFrom);see(false,false,"");need(w.othersFrom==one,"still chosen while it is off");
+                    w.KeepOthers(true,w.othersFrom);
+                    foreach(string name in Faults.Strangers) File.WriteAllText(Path.Combine(othersGame,name),"");
+                    see(true,false,"Game\\dinput8.dll");need(!w.othersText.Text.Contains("dxgi"),"what draws is not named");
+                    // Those files are part of playing with the MOD. The normal game does not have them, and the window says so.
+                    foreach(bool mod in new[]{true,false}) {
+                        choices.Mod=mod;
+                        var left=NotNormal(othersGame,Path.Combine(dir,"none.xml"));
+                        need(left.Contains("Game\\dinput8.dll")!=mod && left.Contains("Game\\dxgi.dll"),"not part of the normal game, "+mod+": "+string.Join(", ",left));
+                    }
+                    File.AppendAllText(one,missing);see(true,true,l=="ja"?"ほか 2":"2 more");
+                    File.WriteAllText(one,"[[");see(true,true,"line 1");
+                    File.Delete(one);see(true,true,l=="ja"?"見つからない":"not found");
+                    // Two to choose from: the player says which.
+                    w.KeepOthers(true,"");
+                    foreach(string name in new[]{"a.me3","b.me3"}) File.WriteAllText(Path.Combine(dir,name),"profileVersion = \"v1\"\n[[packages]]\npath = 'files'\n");
+                    see(true,true,l=="ja"?"2 個見つかった":"2 found");need(w.othersFrom=="" && !w.together.Some,"one of two was taken: "+w.othersFrom);
+                    // Back to the defaults: on, with nothing chosen.
+                    w.KeepOthers(false,Path.Combine(dir,"a.me3"));w.ResetOthers();see(true,true,l=="ja"?"2 個見つかった":"2 found");need(w.othersFrom=="","still chosen after the reset");
+                    w.locked=true;w.RefreshOptions();need(!w.others.Enabled && !w.othersPick.Enabled,"while the game runs");
+                    w.locked=false;w.mode.Checked=false;w.RefreshOptions();need(!w.others.Enabled && !w.othersPick.Enabled,"with the MOD off");
+                    need(TextRenderer.MeasureText(w.othersPick.Text,w.othersPick.Font).Width<w.othersPick.Width-12,"button: "+w.othersPick.Text);
+                }
+            }
+        } finally {
+            choices.Mod=modded;OtherMods.Profiles=shared;choices.Language=language;othersRoot=root;othersGame=game;Environment.SetEnvironmentVariable("AC6VR_TEST_SAVE",copy);
+            if(Directory.Exists(dir)) Directory.Delete(dir,true);
+        }
     }
     // The resolution is on the first screen. On the monitor the game keeps its own size: that is shown, and what was chosen for VR stays.
     static void TestSave()
@@ -2222,7 +2378,7 @@ sealed class Launcher : Form
                 if(args[0]=="--steam") return FromSteam();
                 if(args.Length!=1) return 2;
                 if(args[0]=="--settings-test") {
-                    Package.Test();GraphicsSession.Test();PlayerSettings.Test();WindowChoices.Test();GameLanguage.Test();LastStart.Test();Session.Test();ModSave.Test();Own.Test();Watch.Test();SteamSwitch.Test();Faults.Test();Trouble.Test();Support.Test();HdTextures.Test();GameData.Test();GameDataWindow.Test();TestHeadsetCheck();
+                    Package.Test();GraphicsSession.Test();PlayerSettings.Test();WindowChoices.Test();GameLanguage.Test();LastStart.Test();Session.Test();ModSave.Test();Own.Test();Watch.Test();SteamSwitch.Test();Faults.Test();OtherMods.Test();Trouble.Test();Support.Test();HdTextures.Test();GameData.Test();GameDataWindow.Test();TestHeadsetCheck();
                     TestPlain();TestWindow();GuideWindow.Test();
                     string valid="[ADDON]\r\nAddonPath=.\\addons\r\n";
                     if(!Package.AddonConfigured(valid) || Package.AddonConfigured(valid+valid) ||

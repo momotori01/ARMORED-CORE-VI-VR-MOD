@@ -9,6 +9,7 @@
 #include "pitch_grip.hpp"
 #include "seat_home.hpp"
 #include "deck_slide.hpp"
+#include "display_switch.hpp"
 
 namespace ac6 {
 struct GripPick {
@@ -52,7 +53,7 @@ struct GripPick {
         GlovePose g;
         g.update(h,anchor);
         if(!g.visible) return 1e3f;
-        g.index=std::min(g.index,.35f);
+        g.index=GlovePose::pointing(h,g.index);
         const Vec tip=minus(Ignition::fingertip(g,side),{decks.off[1],0,0});
         float d=1e3f;
         for(int k=AuxSwitches::DeskAccess;k<=AuxSwitches::Repair;++k) d=std::min(d,length(minus(tip,AuxSwitches::keyFace[k])));
@@ -65,7 +66,7 @@ struct GripPick {
         GlovePose g;
         g.update(h,anchor);
         if(!g.visible) return 1e3f;
-        g.index=std::min(g.index,.35f);     // also with a finger that rests on the trigger
+        g.index=GlovePose::pointing(h,g.index);     // also with a finger that rests on the trigger
         Vec tip=Ignition::fingertip(g,side);
         tip.x-=decks.at(tip);
         float d=1e3f;
@@ -78,6 +79,7 @@ struct GripPick {
         near_(AllyButton::face);
         near_(VoicePanel::socket);
         near_(VoicePanel::knob);
+        if(!(before>0)) for(const PushSpot& s:DisplaySwitch::spots) near_(s.face);     // a hand that closes beside it means the lever of the side decks
         near_(dial);
         if(plain){*plain=d;for(const Vec v:Ignition::buttons) *plain=std::min(*plain,length(minus(tip,v)));}
         d+=std::clamp(across*(square+dot(g.basis.forward,PitchLever::out)),-.02f,.05f);
